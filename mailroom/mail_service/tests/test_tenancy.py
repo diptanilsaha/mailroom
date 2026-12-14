@@ -2,6 +2,7 @@ from unittest.mock import patch
 from uuid import UUID
 
 import frappe
+from frappe.api.v2 import document_list
 from frappe.database import get_db
 from frappe.query_builder import Table
 from frappe.tests import IntegrationTestCase
@@ -1317,6 +1318,12 @@ class TestMailingList(TenancyTestCase):
             "Mailing List Recipient", {"mailing_list": mailing_list.name, "email": "a@acme.com"}
         )
         self.assertEqual(row.tenant, self.tenant.name)
+        # The Desk list view, as opened from the tenant's connections.
+        frappe.local.form_dict = frappe._dict(
+            filters=frappe.as_json({"tenant": self.tenant.name}), fields='["email"]', limit=0
+        )
+        listed = document_list("Mailing List Recipient")
+        self.assertEqual(sorted(row["email"] for row in listed), ["a@acme.com", "ext@example.org"])
         row.enabled = 0
         row.save()
         self.assertEqual(
