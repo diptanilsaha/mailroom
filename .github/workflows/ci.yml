@@ -83,6 +83,8 @@ jobs:
 
       - name: Install MariaDB Client
         run: |
+          # The runner's preinstalled Microsoft apt source intermittently returns 403; mariadb-client comes from Ubuntu.
+          sudo rm -f /etc/apt/sources.list.d/microsoft-prod.*
           sudo apt update
           sudo apt-get install -y mariadb-client
 
