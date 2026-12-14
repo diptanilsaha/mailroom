@@ -29,6 +29,8 @@
   "blocklist_nameservers",
   "column_break_blocklist",
   "spamhaus_dqs_key",
+  "suppression_section",
+  "bounces_before_suppression",
   "ip_warmup_section",
   "warmup_max_bounce_rate",
   "column_break_ip_warmup",
@@ -238,6 +240,22 @@
    "fieldname": "spamhaus_dqs_key",
    "fieldtype": "Password",
    "label": "Spamhaus DQS Key"
+  },
+  {
+   "collapsible": 1,
+   "description": "Addresses that hard-bounce get blocked for the sending tenant.",
+   "fieldname": "suppression_section",
+   "fieldtype": "Section Break",
+   "label": "Suppression"
+  },
+  {
+   "default": "1",
+   "description": "Hard bounces before an address is blocked.",
+   "fieldname": "bounces_before_suppression",
+   "fieldtype": "Int",
+   "label": "Hard Bounces Before Suppression",
+   "non_negative": 1,
+   "reqd": 1
   },
   {
    "fieldname": "ip_warmup_section",
@@ -503,7 +521,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-09 19:00:00.000000",
+ "modified": "2026-12-14 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mailroom",
  "name": "Mailroom Settings",

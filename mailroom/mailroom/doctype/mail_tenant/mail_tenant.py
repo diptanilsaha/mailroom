@@ -9,6 +9,7 @@ from frappe import _
 from frappe.model.document import Document
 from frappe.utils import cint, flt, get_first_day, now, now_datetime, today
 
+from mailroom.mail_service.cluster import suppression
 from mailroom.mail_service.doctype.mail_send_limit.mail_send_limit import get_daily_limits
 from mailroom.mail_service.stalwart import get_client
 from mailroom.mail_service.stalwart.directory import GB
@@ -142,7 +143,9 @@ class MailTenant(Document):
             frappe.throw(_("Archive the tenant before deleting it."))
         if frappe.db.exists("Mail Domain", {"tenant": self.name}):
             frappe.throw(_("Delete the tenant's mail domains first."))
-        frappe.db.delete("Mail Suppression", {"tenant": self.name})
+        if frappe.db.exists("Mail Suppression", {"tenant": self.name}):
+            frappe.db.delete("Mail Suppression", {"tenant": self.name})
+            suppression.sync_after_commit(self.stalwart_cluster)
 
     # --- secrets --------------------------------------------------------------
 

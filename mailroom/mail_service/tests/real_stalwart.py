@@ -37,6 +37,8 @@ PROBE_SENDER = "probe@outside.example.net"
 # Every start fetches the web interface from GitHub before it listens: a second, or half a minute.
 START_TIMEOUT = 90
 SETTLE_TIMEOUT = 60
+JMAP_MAIL = "urn:ietf:params:jmap:mail"
+JMAP_USING = ["urn:ietf:params:jmap:core", JMAP_MAIL, "urn:ietf:params:jmap:submission"]
 
 
 def pinned_stalwart() -> tuple[str | None, str]:
@@ -226,6 +228,59 @@ class RealStalwart:
         message.set_content(f"For {recipient}.")
         with smtplib.SMTP("127.0.0.1", self.smtp_port, timeout=30) as smtp:
             smtp.send_message(message, sender, [recipient])
+
+    def submit(self, login: str, password: str, recipients: list[str]) -> dict[str, tuple[int, str]]:
+        """Sends as a signed-in client does, from ``login``, to whichever recipients are taken;
+        returns each recipient's reply to RCPT TO."""
+
+        replies = {}
+        with smtplib.SMTP("127.0.0.1", self.smtp_port, timeout=30) as smtp:
+            smtp.login(login, password)
+            smtp.mail(login)
+            for recipient in recipients:
+                code, text = smtp.rcpt(recipient)
+                replies[recipient] = (code, text.decode())
+            if any(code == 250 for code, _text in replies.values()):
+                smtp.data(
+                    f"From: {login}\r\nSubject: Delivery test\r\nMessage-ID: {make_msgid()}\r\n\r\nHi.\r\n"
+                )
+        return replies
+
+    def submit_jmap(self, login: str, password: str, recipients: list[str]) -> dict:
+        """Sends as Suite does, with a JMAP EmailSubmission; returns the submission as Stalwart
+        reports it right after, ``deliveryStatus`` included."""
+
+        connection = LoopbackConnection(
+            ConnectionInfo(self.url(self.http_port), username=login, password=password)
+        )
+        account = connection.primary_accounts[JMAP_MAIL]
+        mailbox = self.jmap(connection, ["Mailbox/get", {"accountId": account}, "m"])[0][1]["list"][0]["id"]
+        identity = {"name": login, "email": login}
+        email = {
+            "mailboxIds": {mailbox: True},
+            "from": [{"email": login}],
+            "to": [{"email": recipient} for recipient in recipients],
+            "subject": "Delivery test",
+            "bodyValues": {"b": {"value": "Hi."}},
+            "textBody": [{"partId": "b", "type": "text/plain"}],
+        }
+        envelope = {"mailFrom": {"email": login}, "rcptTo": [{"email": r} for r in recipients]}
+        submission = {"emailId": "#e", "identityId": "#i", "envelope": envelope}
+        responses = self.jmap(
+            connection,
+            ["Identity/set", {"accountId": account, "create": {"i": identity}}, "i"],
+            ["Email/set", {"accountId": account, "create": {"e": email}}, "e"],
+            ["EmailSubmission/set", {"accountId": account, "create": {"s": submission}}, "s"],
+        )
+        submitted = responses[-1][1]["created"]["s"]["id"]
+        found = self.jmap(
+            connection, ["EmailSubmission/get", {"accountId": account, "ids": [submitted]}, "g"]
+        )
+        return found[0][1]["list"][0]
+
+    def jmap(self, connection: JMAPConnection, *calls: list) -> list:
+        body = {"using": JMAP_USING, "methodCalls": list(calls)}
+        return connection.request("POST", connection.api_url, json=body)["methodResponses"]
 
     def send_data(self, sender: str, recipient: str, data: str) -> None:
         """Sends a message a test wrote out itself, as another server would: without signing in."""

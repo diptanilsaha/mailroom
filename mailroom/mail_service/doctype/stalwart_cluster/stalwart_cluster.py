@@ -25,6 +25,7 @@ from mailroom.mail_service.cluster import (
     quota,
     reconcile,
     rspamd,
+    suppression,
 )
 from mailroom.mail_service.doctype.mail_send_limit.mail_send_limit import create_default_limits
 from mailroom.mail_service.stalwart import forget_sessions, get_admin_client, get_client
@@ -420,12 +421,12 @@ class StalwartCluster(Document):
             return self.apply_config()
 
     def apply_config(self) -> dict:
-        """Pushes the plan, then repairs the sending-limit objects and the trusted accounts' keys a
-        failed save or a hand edit left wrong; the caller holds the push lock. The keys are in place
-        before the reload, so the throttles and the milter it loads find them.
+        """Pushes the plan, then repairs the sending-limit objects and the keys of the trusted
+        accounts and the suppressions a failed save or a hand edit left wrong; the caller holds the
+        push lock. The keys are in place before the reload, so the rules it loads find them.
 
-        An external cluster has no scanner to read the trusted accounts' keys, and whatever it
-        holds under an old name is its operator's to keep."""
+        An external cluster has no scanner to read the trusted accounts' keys and does not enforce
+        suppressions, and whatever it holds under an old name is its operator's to keep."""
 
         rendered = plan.cluster_plan(self)
         client = self.get_client()
@@ -433,6 +434,7 @@ class StalwartCluster(Document):
         quota.sync_send_limits(self)
         if not self.is_external:
             outbound_scan.sync_exempt_accounts(self)
+            suppression.sync_keys(self)
             old_names.delete_hooks(client)
         client.reload_settings()
         self.bump_config_version(rendered)

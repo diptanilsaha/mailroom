@@ -47,6 +47,7 @@ class MailroomSettings(Document):
         arf_report_retention_days: DF.Int
         blocklist_check_retention_days: DF.Int
         blocklist_nameservers: DF.SmallText | None
+        bounces_before_suppression: DF.Int
         dmarc_report_retention_days: DF.Int
         enable_telemetry: DF.Check
         mail_service_tenant: DF.Link | None
@@ -84,7 +85,7 @@ class MailroomSettings(Document):
         )
         self.validate_report_retention()
         self.validate_outbound_scan()
-        self.validate_at_least_one(DELIVERY_TEST_LIMITS)
+        self.validate_at_least_one((*DELIVERY_TEST_LIMITS, "bounces_before_suppression"))
         self.validate_blocklist_nameservers()
         self.validate_spamhaus_dqs_key()
         self.validate_telemetry()
@@ -107,6 +108,10 @@ class MailroomSettings(Document):
             enqueue_roll_out_telemetry()
         if before:
             self.apply_outbound_scan_change(before)
+        if before and cint(before.bounces_before_suppression) != cint(self.bounces_before_suppression):
+            from mailroom.mail_service.cluster import suppression
+
+            suppression.sync_every_cluster_after_commit()
 
     def validate_outbound_scan(self) -> None:
         if self.outbound_scan_mode != "Off" and flt(self.outbound_scan_reject_score) <= 0:

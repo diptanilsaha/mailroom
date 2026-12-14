@@ -4,9 +4,9 @@ Two plans exist. The bootstrap plan is applied once on the first node in bootstr
 only names the stores and hostnames (Stalwart provisions everything else with defaults).
 The cluster plan holds the objects Mailroom manages afterwards (roles, coordinator, ACME,
 DNS provider, DNS resolver, default domain, system settings, the administrator's sender aliases,
-spam rules source, licences, sending limits, outbound scan) and is re-applied on every sync. Its
-cluster roles, DNS resolver and SpamSettings are also the defaults plan, applied before the first
-normal start.
+spam rules source, licences, sending limits, outbound scan, suppressions) and is re-applied on
+every sync. Its cluster roles, DNS resolver and SpamSettings are also the defaults plan, applied
+before the first normal start.
 
 An external cluster is a server Mailroom did not deploy. Its plan holds only what the accounts of
 its tenants need (``external_plan``); every other setting of the server stays as its operator made it.
@@ -237,6 +237,7 @@ def cluster_plan(cluster: Document) -> list[dict]:
     plan.extend(egress_operations(cluster))
     plan.extend(quota_operations(cluster))
     plan.extend(outbound_scan_operations(cluster))
+    plan.extend(suppression_operations())
     return plan
 
 
@@ -557,6 +558,15 @@ def outbound_scan_operations(cluster: Document) -> list[dict]:
     from mailroom.mail_service.cluster.outbound_scan import cluster_operations  # it builds on this module
 
     return cluster_operations(cluster)
+
+
+def suppression_operations() -> list[dict]:
+    """The RCPT rule that refuses a suppressed recipient; filled in by
+    mailroom.mail_service.cluster.suppression."""
+
+    from mailroom.mail_service.cluster.suppression import cluster_operations  # it builds on this module
+
+    return cluster_operations()
 
 
 def api_key_permissions() -> dict:

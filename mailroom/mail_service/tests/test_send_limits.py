@@ -82,11 +82,12 @@ def add_sent(totals: dict[tuple[str, date], int]) -> None:
     )
 
 
-def clear_seen() -> None:
-    """The dev site may count real mail under the same prefix, so only the test server's keys go."""
+def clear_seen(prefix: str = "n") -> None:
+    """The dev site may count real mail under the same prefix, so only the test servers' keys go:
+    by default the nodes'."""
 
     client = usage_events.get_client()
-    for key in client.scan_iter(match=frappe.cache.make_key("mail_usage:n*")):
+    for key in client.scan_iter(match=frappe.cache.make_key(f"mail_usage:{prefix}*")):
         client.delete(key)
 
 

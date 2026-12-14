@@ -9,8 +9,9 @@ from uuid import uuid7
 import frappe
 from frappe.model.document import Document
 
+from mailroom.mail_service.cluster import suppression
 from mailroom.mail_service.doctype.mail_usage.mail_usage import get_mailboxes
-from mailroom.mail_service.mail_usage import FAILED_EVENT, get_senders_by_address
+from mailroom.mail_service.mail_usage import FAILED_EVENT, forget_seen, get_senders_by_address, mark_seen
 from mailroom.utils import local_datetime, utc_iso
 
 # RFC 3463 codes that say the address itself is dead. A policy refusal (5.7.x), a full mailbox or
@@ -21,7 +22,8 @@ DETAILS_LENGTH = 1000
 
 
 class MailSuppression(Document):
-    """An address a receiving server refused for good, which the tenant's mail must not go to again."""
+    """An address a receiving server refused for good. Once its bounces reach the limit in Mailroom
+    Settings, the tenant's mail must not go to it again."""
 
     # begin: auto-generated types
     # This code is auto-generated. Do not modify anything in this block.
@@ -31,9 +33,11 @@ class MailSuppression(Document):
     if TYPE_CHECKING:
         from frappe.types import DF
 
+        bounce_count: DF.Int
         bounced_at: DF.Datetime | None
         details: DF.SmallText | None
         email: DF.Data
+        last_bounced_at: DF.Datetime | None
         sender: DF.Data | None
         status_code: DF.Data | None
         tenant: DF.Link
@@ -42,8 +46,25 @@ class MailSuppression(Document):
     def autoname(self) -> None:
         self.name = str(uuid7())
 
+    @property
+    def is_suppressed(self) -> bool:
+        return self.bounce_count >= suppression.get_bounce_limit()
 
-API_FIELDS = ("email", "sender", "status_code", "details", "bounced_at")
+    def on_update(self) -> None:
+        if self.is_suppressed and self.has_value_changed("bounce_count"):
+            self.sync_cluster()
+
+    def after_delete(self) -> None:
+        if self.is_suppressed:
+            self.sync_cluster()
+
+    def sync_cluster(self) -> None:
+        """The cluster refuses the address at RCPT once its key is there (``cluster.suppression``)."""
+
+        suppression.sync_after_commit(frappe.db.get_value("Mail Tenant", self.tenant, "stalwart_cluster"))
+
+
+API_FIELDS = ("email", "sender", "status_code", "details", "bounced_at", "bounce_count", "last_bounced_at")
 
 
 def get_payloads(names: list[str]) -> list[dict]:
@@ -51,7 +72,13 @@ def get_payloads(names: list[str]) -> list[dict]:
 
     rows = frappe.get_all("Mail Suppression", {"name": ("in", names)}, ["name", *API_FIELDS])
     by_name = {row.pop("name"): row for row in rows}
-    return [{**by_name[name], "bounced_at": utc_iso(by_name[name].bounced_at)} for name in names]
+    limit = suppression.get_bounce_limit()
+    return [payload(by_name[name], limit) for name in names]
+
+
+def payload(row: frappe._dict, limit: int) -> dict:
+    times = {field: utc_iso(row[field]) for field in ("bounced_at", "last_bounced_at")}
+    return {**row, **times, "is_suppressed": row.bounce_count >= limit}
 
 
 def on_doctype_update() -> None:
@@ -59,6 +86,7 @@ def on_doctype_update() -> None:
 
 
 class Bounce(NamedTuple):
+    key: str  # the same when a later batch brings the event again
     email: str
     sender: str
     status_code: str
@@ -78,28 +106,47 @@ def parse_hard_bounce(event: dict) -> Bounce | None:
     details = str(data.get("details") or "")
     match = ENHANCED_CODE.search(details)
     email = str(data.get("to") or "").strip().lower()
-    if event.get("type") != FAILED_EVENT or not email or not match or match[1] not in HARD_BOUNCE_CODES:
+    if event.get("type") != FAILED_EVENT or not email or not data.get("queueId"):
+        return None
+    if not match or match[1] not in HARD_BOUNCE_CODES:
         return None
     sender = str(data.get("from") or "").strip().lower()
-    return Bounce(email, sender, match[1], details[:DETAILS_LENGTH], local_datetime(event.get("createdAt")))
+    key = f"bounce:{data['queueId']}:{email}"
+    bounced_at = local_datetime(event.get("createdAt"))
+    return Bounce(key, email, sender, match[1], details[:DETAILS_LENGTH], bounced_at)
 
 
 def record_hard_bounces(server: frappe._dict, events: list[dict]) -> int:
-    """Suppresses, for the sender's tenant, each address a hard bounce among ``events`` names, and
-    returns how many it added. An address the tenant already suppresses keeps its first bounce."""
+    """Counts each hard bounce among ``events`` against its address on the sender's tenant's list,
+    and returns how many it counted. A bounce a later batch brings again counts once, unless this
+    transaction rolls back."""
 
     bounces = [bounce for event in events if (bounce := parse_hard_bounce(event))]
     senders = get_senders_by_address(server.cluster, {bounce.sender for bounce in bounces})
     tenants = {
         mailbox: tenant for mailbox, (_limit, tenant, _cluster) in get_mailboxes(senders.values()).items()
     }
-    added = 0
-    for bounce in bounces:
-        tenant = tenants.get(senders.get(bounce.sender))
-        if not tenant or frappe.db.exists("Mail Suppression", {"tenant": tenant, "email": bounce.email}):
-            continue
-        frappe.get_doc({"doctype": "Mail Suppression", "tenant": tenant, **bounce._asdict()}).insert(
-            ignore_permissions=True
-        )
-        added += 1
-    return added
+    owned = [(tenant, bounce) for bounce in bounces if (tenant := tenants.get(senders.get(bounce.sender)))]
+    is_new = mark_seen(server.name, [bounce.key for _tenant, bounce in owned])
+    fresh = [pair for pair, new in zip(owned, is_new, strict=True) if new]
+    keys = [bounce.key for _tenant, bounce in fresh]
+    frappe.db.after_rollback.add(lambda: forget_seen(server.name, keys))  # the retried batch counts them
+    for tenant, bounce in fresh:
+        add_bounce(tenant, bounce)
+    return len(fresh)
+
+
+def add_bounce(tenant: str, bounce: Bounce) -> None:
+    """The address's first bounce is kept; a later one only counts."""
+
+    name = frappe.db.get_value("Mail Suppression", {"tenant": tenant, "email": bounce.email})
+    if name:
+        doc = frappe.get_doc("Mail Suppression", name)
+        doc.bounce_count += 1
+        doc.last_bounced_at = bounce.bounced_at
+        doc.save(ignore_permissions=True)
+        return
+    fields = bounce._asdict()
+    del fields["key"]
+    row = {"doctype": "Mail Suppression", "tenant": tenant, "last_bounced_at": bounce.bounced_at, **fields}
+    frappe.get_doc(row).insert(ignore_permissions=True)
