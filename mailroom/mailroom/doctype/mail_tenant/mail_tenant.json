@@ -366,6 +366,11 @@
    "link_fieldname": "tenant"
   },
   {
+   "group": "Directory",
+   "link_doctype": "Mailing List Recipient",
+   "link_fieldname": "tenant"
+  },
+  {
    "group": "Reports",
    "link_doctype": "DMARC Report",
    "link_fieldname": "tenant"
@@ -379,9 +384,24 @@
    "group": "Reports",
    "link_doctype": "ARF Report",
    "link_fieldname": "tenant"
+  },
+  {
+   "group": "Sending",
+   "link_doctype": "Mail Usage",
+   "link_fieldname": "tenant"
+  },
+  {
+   "group": "Sending",
+   "link_doctype": "Mail Suppression",
+   "link_fieldname": "tenant"
+  },
+  {
+   "group": "Sending",
+   "link_doctype": "Mail Delivery Test",
+   "link_fieldname": "tenant"
   }
  ],
- "modified": "2026-12-14 18:00:00.000000",
+ "modified": "2026-12-14 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mailroom",
  "name": "Mail Tenant",
