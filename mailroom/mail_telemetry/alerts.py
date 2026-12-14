@@ -77,8 +77,7 @@ class Alerts:
 
     @property
     def recipients(self) -> list[str]:
-        text = (get_config("telemetry_alert_recipients") or "").replace("\n", ",")
-        return [address.strip() for address in text.split(",") if address.strip()]
+        return get_recipients()
 
     def check(self) -> dict[str, int]:
         """Syncs the alerts the telemetry shows; returns the counts."""
@@ -299,6 +298,13 @@ class Alerts:
                 "listings": get_listings(alert.host_ip) if blocklisted and alert.status == "Open" else [],
             },
         )
+
+
+def get_recipients() -> list[str]:
+    """The Server Alert Recipients of Mailroom Settings."""
+
+    text = (get_config("telemetry_alert_recipients") or "").replace("\n", ",")
+    return [address.strip() for address in text.split(",") if address.strip()]
 
 
 def get_icon() -> dict:

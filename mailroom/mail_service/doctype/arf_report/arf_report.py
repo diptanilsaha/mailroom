@@ -37,6 +37,8 @@ from mailroom.mail_service.reports import (
 from mailroom.utils import local_datetime
 
 AUTH_FAILURE = "auth-failure"
+# The feedback of a recipient who did not want the mail.
+COMPLAINT_TYPES = ("abuse", "fraud")
 FEEDBACK_TYPES = {
     "abuse": "abuse",
     "authFailure": AUTH_FAILURE,

@@ -11,6 +11,7 @@ from frappe.utils import cint, flt, get_first_day, now, now_datetime, today
 
 from mailroom.mail_service.cluster import suppression
 from mailroom.mail_service.doctype.mail_send_limit.mail_send_limit import get_daily_limits
+from mailroom.mail_service.doctype.mail_usage.mail_usage import utc_today
 from mailroom.mail_service.stalwart import get_client
 from mailroom.mail_service.stalwart.directory import GB
 from mailroom.mail_service.stalwart.errors import StalwartError
@@ -51,6 +52,13 @@ class MailTenant(Document):
         max_mailing_lists: DF.Int
         raise_limits_with_age: DF.Check
         secret: DF.Password | None
+        sending_review: DF.Literal["", "Flagged", "Cleared"]
+        sending_review_bounce_rate: DF.Percent
+        sending_review_cleared_on: DF.Date | None
+        sending_review_complaint_rate: DF.Percent
+        sending_review_flagged_on: DF.Date | None
+        sending_review_reason: DF.SmallText | None
+        sending_review_sent: DF.Int
         stalwart_cluster: DF.Link
         title: DF.Data
         status: DF.Literal["Active", "Suspended", "Archived"]
@@ -82,6 +90,7 @@ class MailTenant(Document):
         self.allowed_ips = "\n".join(str(n) for n in parse_networks(self.allowed_ips))
         self.validate_client()
         self.validate_status()
+        self.validate_sending_review()
         self.validate_limits()
         self.validate_disk_quota()
         if self.stalwart_cluster:  # a missing one is the mandatory check's to report
@@ -105,6 +114,17 @@ class MailTenant(Document):
             frappe.throw(_("An archived tenant cannot be resumed or suspended."))
         if self.status == "Archived":
             self.archived_at = now()
+
+    def validate_sending_review(self) -> None:
+        """Only the daily sending review flags a tenant; an operator only clears it."""
+
+        before = self.get_doc_before_save()
+        unchanged = ((before and before.sending_review) or "") == (self.sending_review or "")
+        if unchanged or self.flags.flagged_by_sending_review:
+            return
+        if self.sending_review != "Cleared":
+            frappe.throw(_("Only the daily sending review flags a tenant. Set Sending Review to Cleared."))
+        self.sending_review_cleared_on = utc_today()
 
     def validate_stalwart_cluster(self) -> None:
         """The cluster may be changed only while nothing of the tenant lives on it."""

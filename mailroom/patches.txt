@@ -14,3 +14,4 @@ mailroom.patches.set_delivery_test_settings
 mailroom.patches.add_default_blocklists
 mailroom.patches.add_ip_warmup_defaults
 mailroom.patches.set_bounces_before_suppression
+mailroom.patches.set_sending_review_defaults
