@@ -142,6 +142,7 @@ class MailTenant(Document):
             frappe.throw(_("Archive the tenant before deleting it."))
         if frappe.db.exists("Mail Domain", {"tenant": self.name}):
             frappe.throw(_("Delete the tenant's mail domains first."))
+        frappe.db.delete("Mail Suppression", {"tenant": self.name})
 
     # --- secrets --------------------------------------------------------------
 

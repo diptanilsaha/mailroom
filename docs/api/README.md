@@ -10,6 +10,7 @@ Mailroom exposes one REST API over Frappe's v2 method endpoint. The **client API
 | [Groups](groups.md) | Groups, their members and aliases |
 | [Mailing lists](mailing-lists.md) | Lists, their aliases and recipients |
 | [Reports](reports.md) | DMARC and TLS reports and summaries |
+| [Suppressions](suppressions.md) | The addresses the tenant's mail hard-bounced from, and removing one |
 | [Delivery test](delivery.md) | `check_delivery`: whether the cluster can deliver to an address, with hourly limits |
 | [Client](client.md) | Creating and managing tenants, and domains in Mailroom's own zone |
 | [Telemetry](telemetry.md) | `telemetry.webhook`, `telemetry.otlp`: the events and metrics Stalwart pushes, for the Insights dashboards |
