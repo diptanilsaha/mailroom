@@ -143,11 +143,11 @@ class MailDomain(Document):
     def after_insert(self) -> None:
         payload = self.stalwart_payload()
         if self.flags.skip_push:  # adopted: the cluster has it; only read what it publishes
-            self.refresh_dns_records()
+            self.insert_dns_records()
             return
         sync.push_create(self, "domains", payload)
         try:
-            self.refresh_dns_records(expected_dkim_keys=len(payload.dkim_algorithms))
+            self.insert_dns_records(expected_dkim_keys=len(payload.dkim_algorithms))
         except Exception:
             sync.push_destroy(self, "domains")  # the insert rolls back; the domain must not survive
             raise
@@ -245,20 +245,41 @@ class MailDomain(Document):
 
     @frappe.whitelist()
     def refresh_dns_records(self, expected_dkim_keys: int | None = None) -> None:
-        self.assert_saved()
-        """Re-reads the zone Stalwart expects and rebuilds the record rows (verification kept).
+        """Re-reads the zone Stalwart expects and rebuilds the record rows (verification kept)."""
 
-        Right after creation the read waits for the DKIM keys Stalwart is still generating.
+        self.assert_saved()
+        self.read_dns_records(expected_dkim_keys)
+        # Liveness is only ever changed by a verification run: a rotated DKIM selector must not
+        # take a working domain offline before its owner had a chance to publish it.
+        self.save_records()
+
+    def insert_dns_records(self, expected_dkim_keys: int | None = None) -> None:
+        """Writes the records of the domain this transaction inserts, without saving it again.
+
+        A save locks the record rows of the domain by ``parent``. With none stored yet, that locks
+        the gap a neighbouring domain's rows go into, and two tenants adding domains at once deadlocked.
         """
+
+        inserted = [row.name for row in self.dns_rows()]  # rows sent with the doc: the zone replaces them
+        self.read_dns_records(expected_dkim_keys)
+        if inserted:
+            frappe.db.delete("Mail Domain DNS Record", {"name": ("in", inserted)})
+        for row in self.dns_rows():
+            row.update({"owner": self.owner, "creation": self.creation})
+            row.update({"modified": self.modified, "modified_by": self.modified_by})
+            row.db_insert()
+        fields = {"dns_zone_file": self.dns_zone_file, "last_refreshed_at": self.last_refreshed_at}
+        frappe.db.set_value(self.doctype, self.name, fields, update_modified=False)
+
+    def read_dns_records(self, expected_dkim_keys: int | None = None) -> None:
+        """Rebuilds the record rows from the zone Stalwart expects; right after creation the read
+        waits for the DKIM keys Stalwart is still generating."""
 
         zone_file = sync.client_for(self).domains.get_zone_file(
             self.stalwart_id, expected_dkim_keys=cint(expected_dkim_keys)
         )
         self.rebuild_dns_records(zone_file)
         self.last_refreshed_at = now()
-        # Liveness is only ever changed by a verification run: a rotated DKIM selector must not
-        # take a working domain offline before its owner had a chance to publish it.
-        self.save_records()
 
     def rebuild_dns_records(self, zone_file: str) -> None:
         """Replaces the group tables with the rows parsed from ``zone_file`` (verification kept)."""
