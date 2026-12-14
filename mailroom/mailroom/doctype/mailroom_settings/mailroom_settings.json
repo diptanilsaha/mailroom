@@ -243,14 +243,14 @@
   },
   {
    "collapsible": 1,
-   "description": "A hard bounce (the address does not exist) puts the address on the sending tenant's suppression list. Mail the tenant sends to a suppressed address is refused when it is submitted.",
+   "description": "Addresses that hard-bounce get blocked for the sending tenant.",
    "fieldname": "suppression_section",
    "fieldtype": "Section Break",
    "label": "Suppression"
   },
   {
    "default": "1",
-   "description": "Hard bounces from one address, to one tenant's mail, before that tenant's mail to it is refused. Counted until the tenant removes the address.",
+   "description": "Hard bounces before an address is blocked.",
    "fieldname": "bounces_before_suppression",
    "fieldtype": "Int",
    "label": "Hard Bounces Before Suppression",
@@ -521,7 +521,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-14 16:00:00.000000",
+ "modified": "2026-12-14 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mailroom",
  "name": "Mailroom Settings",

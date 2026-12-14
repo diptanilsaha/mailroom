@@ -49,7 +49,7 @@
   },
   {
    "default": "1",
-   "description": "Hard bounces from this address to the tenant's mail. Mail to it is refused once this reaches Hard Bounces Before Suppression in Mailroom Settings.",
+   "description": "Hard bounces so far.",
    "fieldname": "bounce_count",
    "fieldtype": "Int",
    "in_list_view": 1,
@@ -94,7 +94,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-12-14 16:00:00.000000",
+ "modified": "2026-12-14 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail Service",
  "name": "Mail Suppression",
