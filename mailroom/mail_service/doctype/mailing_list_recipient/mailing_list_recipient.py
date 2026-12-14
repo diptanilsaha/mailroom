@@ -50,7 +50,7 @@ class MailingListRecipient(Document):
 
     def after_insert(self) -> None:
         if self.enabled and not self.flags.skip_push:
-            self.get_list().push_recipient_changes(added=[self.email])
+            self.parent_list.push_recipient_changes(added=[self.email])
 
     def on_update(self) -> None:
         before = self.get_doc_before_save()
@@ -58,15 +58,17 @@ class MailingListRecipient(Document):
             return
         if bool(before.enabled) != bool(self.enabled):
             if self.enabled:
-                self.get_list().push_recipient_changes(added=[self.email])
+                self.parent_list.push_recipient_changes(added=[self.email])
             else:
-                self.get_list().push_recipient_changes(removed=[self.email])
+                self.parent_list.push_recipient_changes(removed=[self.email])
 
     def on_trash(self) -> None:
         if self.enabled and not self.flags.skip_push:
-            self.get_list().push_recipient_changes(removed=[self.email])
+            self.parent_list.push_recipient_changes(removed=[self.email])
 
-    def get_list(self) -> Document:
+    @property
+    def parent_list(self) -> Document:
+        # Not get_list: Frappe's list API calls a controller's get_list(query) as a hook.
         return frappe.get_doc("Mailing List", self.mailing_list)
 
 
