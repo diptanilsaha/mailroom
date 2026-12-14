@@ -1,8 +1,9 @@
-"""Suppressions on the cluster's side: a recipient on the sender's tenant's Mail Suppression list is
-refused at RCPT TO. A Sieve script that only rejects runs at RCPT when an expression finds the key
-``<tenant>|<recipient>``, the tenant being looked up from the sender's domain. So two namespaces of
-Memory Lookup Keys hold a copy of what Mail Suppression and Mail Domain own: each suppression, and
-the domains of each tenant that has one.
+"""Suppressions on the cluster's side: a recipient on the sender's tenant's Mail Suppression list,
+with as many hard bounces as Mailroom Settings asks for, is refused at RCPT TO. A Sieve script
+that only rejects runs at RCPT when an expression finds the key ``<tenant>|<recipient>``, the
+tenant being looked up from the sender's domain. So two namespaces of Memory Lookup Keys hold a
+copy of what Mail Suppression and Mail Domain own: each enforced suppression, and the domains of
+each tenant that has one.
 
 Measured on Stalwart 0.16.27 (``docs/suppressions.md``): an SMTP client gets the reply below for
 that recipient alone, and a JMAP EmailSubmission is created but reports it, undelivered, in its
@@ -12,10 +13,12 @@ a cluster Mailroom deployed enforces the list."""
 from typing import TYPE_CHECKING
 
 import frappe
+from frappe.utils import cint
 
-from mailroom.mail_service.cluster import push
+from mailroom.mail_service.cluster import external, push
 from mailroom.mail_service.cluster.plan import as_list
 from mailroom.mail_service.stalwart import has_credentials
+from mailroom.utils import get_config
 
 if TYPE_CHECKING:
     from frappe.model.document import Document
@@ -70,6 +73,27 @@ def suppressed_key(tenant: str, email: str) -> str:
 # --- keys -------------------------------------------------------------------------------------------
 
 
+def get_bounce_limit() -> int:
+    """Hard bounces from an address before its tenant's mail to it is refused."""
+
+    return cint(get_config("bounces_before_suppression"))
+
+
+def enforced_filters() -> dict:
+    """The Mail Suppressions the cluster refuses: those whose bounces reached the limit. The others
+    are watched, and wait for another bounce."""
+
+    return {"bounce_count": (">=", get_bounce_limit())}
+
+
+def sync_every_cluster_after_commit() -> None:
+    """A new limit changes which suppressions every cluster enforces."""
+
+    deployed = {"status": "Active", "cluster_type": ("!=", external.EXTERNAL)}
+    for name in frappe.get_all("Stalwart Cluster", deployed, pluck="name"):
+        sync_after_commit(name)
+
+
 def sync_after_commit(cluster: str | None) -> None:
     """How a change to a suppression, or to the domains of a tenant with one, reaches the cluster:
     one waiting job per cluster, after commit, like a config push."""
@@ -121,10 +145,11 @@ def sync_keys(cluster: Document) -> bool:
 
 
 def get_suppressed(cluster: str) -> dict[str, str]:
-    """``{key: tenant}`` of the suppressions of the cluster's tenants."""
+    """``{key: tenant}`` of the enforced suppressions of the cluster's tenants."""
 
     tenants = frappe.get_all("Mail Tenant", {"stalwart_cluster": cluster}, pluck="name")
-    rows = frappe.get_all("Mail Suppression", {"tenant": ("in", tenants or [""])}, ["tenant", "email"])
+    filters = {"tenant": ("in", tenants or [""]), **enforced_filters()}
+    rows = frappe.get_all("Mail Suppression", filters, ["tenant", "email"])
     return {suppressed_key(row.tenant, row.email): row.tenant for row in rows}
 
 

@@ -10,7 +10,14 @@ from mailroom.api.mail import domains, suppressions
 from mailroom.mail_service import mail_usage as usage_events
 from mailroom.mail_service.cluster import external, plan, push, server_token, suppression
 from mailroom.mail_service.doctype.mail_suppression.mail_suppression import parse_hard_bounce
-from mailroom.mail_service.tests.test_send_limits import SendingLimitsTestCase, queued, usage_event
+from mailroom.mail_service.tests.test_send_limits import (
+    SendingLimitsTestCase,
+    clear_seen,
+    queued,
+    usage_event,
+)
+from mailroom.tests.fixtures import configure_settings
+from mailroom.utils import local_datetime
 
 
 def bounce(sender: str, recipient: str, queue_id: int, at, enhanced_code: str | None = "5.1.1") -> dict:
@@ -43,7 +50,10 @@ class SuppressionTestCase(SendingLimitsTestCase):
     def setUp(self) -> None:
         super().setUp()
         frappe.set_user("Administrator")
-        self.gateway_token = server_token.get_token(self.make_gateway())
+        gateway = self.make_gateway()
+        self.gateway_token = server_token.get_token(gateway)
+        clear_seen(f"{gateway.name}:")  # each test's gateway has the same name
+        self.addCleanup(clear_seen, f"{gateway.name}:")
 
     def tearDown(self) -> None:
         frappe.db.delete("Mail Suppression", {"email": ("like", "%@example.net")})
@@ -54,6 +64,24 @@ class SuppressionTestCase(SendingLimitsTestCase):
             "Mail Suppression", {"tenant": tenant or self.tenant.name}, ["email", "status_code"], as_list=True
         )
         return dict(rows)
+
+    def keys(self) -> set[str]:
+        return {
+            key["key"] for key in self.namespace(suppression.SUPPRESSED_KEY, suppression.SUPPRESSED_NAMESPACE)
+        }
+
+    def domain_keys(self) -> dict[str, str]:
+        found = self.namespace(suppression.DOMAIN_KEY, suppression.DOMAIN_NAMESPACE)
+        return {key["key"]: key["value"] for key in found}
+
+    def namespace(self, object_type: str, namespace: str) -> list[dict]:
+        return [key for key in self.fake.all(object_type) if key["namespace"] == namespace]
+
+    def reloads(self) -> int:
+        return sum(action["@type"] == "ReloadLookupStores" for action in self.fake.all("Action"))
+
+    def key(self, email: str, tenant: str | None = None) -> str:
+        return suppression.suppressed_key(tenant or self.tenant.name, email)
 
 
 class TestSuppressionHook(SuppressionTestCase):
@@ -71,7 +99,7 @@ class TestSuppressionHook(SuppressionTestCase):
         self.assertEqual(row.sender, "alice@acme.com")
         self.assertIn("No such user", row.details)
 
-    def test_an_address_keeps_its_first_bounce(self) -> None:
+    def test_an_address_keeps_its_first_bounce_and_counts_the_others(self) -> None:
         later = self.now + timedelta(hours=1)
         self.send_usage(
             bounce("alice@acme.com", "gone@example.net", 1, self.now),
@@ -81,6 +109,20 @@ class TestSuppressionHook(SuppressionTestCase):
         self.send_usage(bounce("alice@acme.com", "gone@example.net", 1, self.now), token=self.gateway_token)
 
         self.assertEqual(self.suppressed(), {"gone@example.net": "5.1.1"})
+        row = frappe.get_last_doc("Mail Suppression", {"tenant": self.tenant.name})
+        # The batch that came again counted nothing.
+        self.assertEqual((row.bounce_count, row.last_bounced_at), (2, local_datetime(later.isoformat())))
+
+    def test_a_rolled_back_batch_counts_when_it_comes_again(self) -> None:
+        event = bounce("alice@acme.com", "gone@example.net", 1, self.now)
+        self.send_usage(event, token=self.gateway_token)
+        frappe.db.after_rollback.run()  # what a failed request runs; this test keeps its rows
+
+        self.send_usage(event, token=self.gateway_token)
+
+        self.assertEqual(
+            frappe.db.get_value("Mail Suppression", {"email": "gone@example.net"}, "bounce_count"), 2
+        )
 
     def test_a_bounce_of_mail_nobody_here_sent_suppresses_nothing(self) -> None:
         self.send_usage(
@@ -142,24 +184,6 @@ class TestSuppressionApi(SuppressionTestCase):
 class TestSuppressionKeys(SuppressionTestCase):
     """Fake-Stalwart checks of the keys; ``test_delivery`` proves what they do on a real one."""
 
-    def keys(self) -> set[str]:
-        return {
-            key["key"] for key in self.namespace(suppression.SUPPRESSED_KEY, suppression.SUPPRESSED_NAMESPACE)
-        }
-
-    def domain_keys(self) -> dict[str, str]:
-        found = self.namespace(suppression.DOMAIN_KEY, suppression.DOMAIN_NAMESPACE)
-        return {key["key"]: key["value"] for key in found}
-
-    def namespace(self, object_type: str, namespace: str) -> list[dict]:
-        return [key for key in self.fake.all(object_type) if key["namespace"] == namespace]
-
-    def reloads(self) -> int:
-        return sum(action["@type"] == "ReloadLookupStores" for action in self.fake.all("Action"))
-
-    def key(self, email: str, tenant: str | None = None) -> str:
-        return suppression.suppressed_key(tenant or self.tenant.name, email)
-
     def test_a_hard_bounce_puts_its_key_and_the_tenants_domains_on_the_cluster(self) -> None:
         reloads = self.reloads()
         self.send_usage(bounce("alice@acme.com", "gone@example.net", 1, self.now), token=self.gateway_token)
@@ -220,6 +244,7 @@ class TestSuppressionKeys(SuppressionTestCase):
                 "tenant": self.tenant.name,
                 "email": "x@example.net",
                 "name": "x-test",
+                "bounce_count": 1,
             }
         ).db_insert()  # no hook: only the push puts its key there
         with patch.object(push, "resync_cluster_after_commit"):
@@ -259,3 +284,47 @@ class TestSuppressionKeys(SuppressionTestCase):
 
         enqueue.assert_called_once_with(suppression.sync_job, cluster=self.cluster.name, queue="long")
         frappe.cache.delete(suppression.pending_key(self.cluster.name))
+
+
+class TestBounceLimit(SuppressionTestCase):
+    """Mailroom Settings' Hard Bounces Before Suppression: below it an address is only watched."""
+
+    def setUp(self) -> None:
+        super().setUp()
+        configure_settings(bounces_before_suppression=2)
+        self.addCleanup(configure_settings, bounces_before_suppression=1)
+
+    def bounce(self, queue_id: int) -> None:
+        self.send_usage(
+            bounce("alice@acme.com", "gone@example.net", queue_id, self.now), token=self.gateway_token
+        )
+        frappe.set_user("Administrator")
+
+    def listed(self) -> list[tuple]:
+        self.act_as(self.tenant)
+        items = suppressions.list_suppressions()["items"]
+        frappe.set_user("Administrator")
+        return [(item["email"], item["bounce_count"], item["is_suppressed"]) for item in items]
+
+    def test_an_address_is_refused_once_its_bounces_reach_the_limit(self) -> None:
+        self.bounce(1)
+        self.assertEqual(self.listed(), [("gone@example.net", 1, False)])
+        self.assertEqual((self.keys(), self.domain_keys()), (set(), {}))
+
+        self.bounce(2)
+        self.assertEqual(self.listed(), [("gone@example.net", 2, True)])
+        self.assertEqual(self.keys(), {self.key("gone@example.net")})
+        self.assertEqual(self.domain_keys(), {"acme.com": self.tenant.name})
+
+    def test_a_new_limit_changes_what_the_cluster_refuses(self) -> None:
+        self.bounce(1)
+        configure_settings(bounces_before_suppression=1)
+        self.assertEqual(self.keys(), {self.key("gone@example.net")})
+
+        configure_settings(bounces_before_suppression=3)
+        self.assertEqual((self.keys(), self.domain_keys()), (set(), {}))
+
+    def test_the_limit_is_at_least_one(self) -> None:
+        self.assertRaisesRegex(
+            frappe.ValidationError, "at least 1", configure_settings, bounces_before_suppression=0
+        )

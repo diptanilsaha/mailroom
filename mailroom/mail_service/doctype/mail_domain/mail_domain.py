@@ -199,7 +199,7 @@ class MailDomain(Document):
     def sync_suppressions(self) -> None:
         """The cluster finds a sender's tenant from its domain when it checks a suppression."""
 
-        if frappe.db.exists("Mail Suppression", {"tenant": self.tenant}):
+        if frappe.db.exists("Mail Suppression", {"tenant": self.tenant, **suppression.enforced_filters()}):
             suppression.sync_after_commit(self.cluster)
 
     def is_live(self) -> bool:
