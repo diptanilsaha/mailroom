@@ -574,9 +574,19 @@
    "group": "Mail",
    "link_doctype": "Mail Send Limit",
    "link_fieldname": "cluster"
+  },
+  {
+   "group": "Sending",
+   "link_doctype": "Mail Usage",
+   "link_fieldname": "cluster"
+  },
+  {
+   "group": "Sending",
+   "link_doctype": "Mail Delivery Test",
+   "link_fieldname": "cluster"
   }
  ],
- "modified": "2026-12-09 18:00:00.000000",
+ "modified": "2026-12-14 20:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mail Service",
  "name": "Stalwart Cluster",
