@@ -60,6 +60,19 @@ class TestTenantStatus(TenancyTestCase):
         self.assertTrue(self.fake.find("Domain", name="acme.com")["isEnabled"])
         self.assertEqual(self.cluster_status(), "Active")
 
+    def test_a_suspension_cancels_the_tenant_s_queued_mail_alone(self) -> None:
+        queued = {"q1": "alice@acme.com", "q2": "Bob@ACME.com", "q3": "carol@acme.com.example.net"}
+        self.fake.objects["QueuedMessage"].update(
+            {id: {"id": id, "returnPath": sender} for id, sender in queued.items()}
+        )
+
+        self.tenant.set_suspended()
+        self.assertEqual(list(self.fake.objects["QueuedMessage"]), ["q3"])
+
+        self.fake.objects["QueuedMessage"]["q4"] = {"id": "q4", "returnPath": "alice@acme.com"}
+        self.tenant.set_active()
+        self.assertEqual(list(self.fake.objects["QueuedMessage"]), ["q3", "q4"])
+
     def test_every_account_and_group_goes_in_one_update(self) -> None:
         calls = len(self.fake.calls)
         self.tenant.set_suspended()

@@ -3,8 +3,13 @@
 Stalwart has no switch for a tenant, and takes mail for a domain that is turned off. So every
 account and group of a tenant that is not Active gets a role that grants nothing: it cannot sign
 in or send, and mail for it bounces. A mailing list has no role, so its recipients are taken off
-the cluster instead. Mail Tenant owns the status. The cluster's copy is written by a job, and
-``cluster_status`` records the status it last wrote.
+the cluster instead. Mail the tenant sent that is still in the queue is cancelled. Mail Tenant
+owns the status. The cluster's copy is written by a job, and ``cluster_status`` records the status
+it last wrote.
+
+Measured on Stalwart 0.16.27: the role is checked at sign-in only. An SMTP session signed in before
+the job keeps sending until it ends, at most 10 messages or 10 minutes by Stalwart's defaults, and
+what it sends after the job is not cancelled.
 """
 
 from typing import TYPE_CHECKING
@@ -89,6 +94,7 @@ def sync_tenant(tenant: str) -> None:
     sync_domains(doc)
     sync_roles(doc)
     sync_mailing_lists(doc)
+    cancel_queued_mail(doc)
     doc.db_set("cluster_status", doc.status, update_modified=False)
 
 
@@ -126,3 +132,19 @@ def sync_mailing_lists(tenant: Document) -> None:
     filters = {"tenant": tenant.name, "stalwart_id": ["is", "set"]}
     for name in frappe.get_all("Mailing List", filters, pluck="name"):
         frappe.get_doc("Mailing List", name).push_recipients()
+
+
+def cancel_queued_mail(tenant: Document) -> None:
+    """Stalwart retries what it already took without asking the sender's role again. A cancelled
+    message is dropped with no notice to its sender, and a resume does not bring it back. The queue
+    filters only on a case-sensitive substring, so the whole queue is read; a message that leaves it
+    meanwhile shifts the pages and may hide another one."""
+
+    domains = frappe.get_all("Mail Domain", {"tenant": tenant.name}, pluck="domain_name")
+    if tenant.status == ACTIVE or not domains:
+        return
+    queue = get_client(tenant.get_cluster()).objects("QueuedMessage")
+    messages = queue.get_many(list(queue.iter_ids(sort_by="due")), properties=["returnPath"])
+    sent = [m["id"] for m in messages if m.get("returnPath", "").rpartition("@")[2].lower() in domains]
+    if sent:
+        queue.delete(sent)

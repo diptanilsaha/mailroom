@@ -35,6 +35,11 @@ ADMIN_PASSWORD = "the-operator-s-own-password"
 OPERATOR_THROTTLE = "the operator's own"
 SENDER = "sender@outside.example.net"
 JMAP_MAIL = ["urn:ietf:params:jmap:core", "urn:ietf:params:jmap:mail"]
+PASSWORD = "a-sender-s-own-password"
+
+
+def accepted(name: str) -> dict:
+    return {f"{name}@far.example.net": (250, "2.1.5 OK")}
 
 
 class TestExternalStalwart(TenantApiTestCase):
@@ -74,6 +79,8 @@ class TestExternalStalwart(TenantApiTestCase):
         made them. The route keeps the server's own domains and hands the rest to the sink."""
 
         management = cls.server.management
+        # Signing in with a password over loopback, which has no TLS.
+        management.singleton("MtaStageAuth").write({"saslMechanisms": {"match": {}, "else": "[plain]"}})
         cls.server.route(egress.local_rules([]))
         domain = management.domains.create_id(Domain(name=OPERATOR_DOMAIN, dkim_algorithms=()))
         management.objects("Account").create(
@@ -206,6 +213,42 @@ class TestExternalStalwart(TenantApiTestCase):
         self.assertEqual(
             self.mail_of("carol@held.example.org", "carol-s-own-password"), ["carol@held.example.org"]
         )
+
+    def test_a_suspension_cancels_queued_mail_and_leaves_other_tenants_sending(self) -> None:
+        # The role refuses the next sign-in, but Stalwart retries what it already queued without
+        # asking it again. A far end that says "later" keeps the mail queued over the suspension.
+        eve = self.make_sender("spam.example.org", "eve")
+        frappe.set_user("Administrator")
+        self.act_as(make_tenant(self.cluster, title="other.frappe.test"))
+        dan = self.make_sender("fine.example.org", "dan")
+        self.server.sink.deferring = True
+        self.server.submit(eve, PASSWORD, ["queued@far.example.net"])
+        self.server.submit(dan, PASSWORD, ["kept@far.example.net"])
+
+        frappe.set_user("Administrator")
+        self.tenant.set_suspended()
+        with self.assertRaises(smtplib.SMTPAuthenticationError):
+            self.server.submit(eve, PASSWORD, ["new@far.example.net"])
+        self.server.sink.deferring = False
+        self.server.retry_now()  # before more mail: a message patched mid-attempt keeps its old time
+        self.assertEqual(self.server.submit(dan, PASSWORD, ["after@far.example.net"]), accepted("after"))
+        self.server.settle()
+        self.assertEqual(self.server.sink.relayed(), {"kept@far.example.net", "after@far.example.net"})
+        self.assertEqual(self.server.sink.bounced(), set())  # cancelled with no notice
+
+        self.server.sink.clear()
+        frappe.set_user("Administrator")
+        self.tenant.set_active()
+        self.assertEqual(self.server.submit(eve, PASSWORD, ["resumed@far.example.net"]), accepted("resumed"))
+        self.server.settle()
+        self.assertEqual(self.server.sink.relayed(), {"resumed@far.example.net"})
+
+    def make_sender(self, domain: str, name: str) -> str:
+        domains.create_domain(domain)
+        self.verify(domain)
+        email = f"{name}@{domain}"
+        accounts.create_account(email, PASSWORD)
+        return email
 
     def deliver(self, recipients: set[str]) -> set[str]:
         """Sends to each as another server would, and returns those it refused outright."""

@@ -288,6 +288,21 @@ class RealStalwart:
         with smtplib.SMTP("127.0.0.1", self.smtp_port, timeout=30) as smtp:
             smtp.sendmail(sender, [recipient], data.encode())
 
+    def retry_now(self) -> None:
+        """Brings every queued message's next attempt forward; each recipient keeps a time of its
+        own, which the message's alone does not move."""
+
+        queue = self.management.objects("QueuedMessage")
+        past = "2000-01-01T00:00:00Z"
+        patches = {
+            message["id"]: {
+                "nextRetry": past,
+                **{f"recipients/{r}/retryDue": past for r in message["recipients"]},
+            }
+            for message in queue.get_many(queue.query_ids(), properties=["recipients"])
+        }
+        queue.update_many(patches)
+
     def settle(self) -> None:
         """Waits for the queue to empty: every message was then delivered here, handed to the
         sink, or bounced with a notice that went the same ways."""

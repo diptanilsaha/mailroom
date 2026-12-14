@@ -35,7 +35,7 @@ Why 500: below a few hundred recipients one complaint is a large share (1% of 10
 
 The flag is on the Mail Tenant, in its Sending Review section, and the list filters on it. A tenant back under the limits stays flagged: an operator reviews it and sets **Sending Review** to Cleared, which records **Cleared On**. From then on the job reads only the days after that, so the days already reviewed do not flag the tenant again; a later day over a limit does, with a new mail. Only the job sets Flagged, and an operator can only set Cleared. The tenant and its client cannot see or change any of it.
 
-What an operator does with a flagged tenant is MAIL-06's to set. Suspending a tenant stops its mail: a job gives its accounts and groups a role that cannot sign in or send, see [`suspend_tenant`](api/client.md#suspend_tenant-resume_tenant-archive_tenant). Turning its domains off alone would not, since Stalwart 0.16.27 ignores a domain's `isEnabled` for mail.
+What an operator does with a flagged tenant is MAIL-06's to set. Suspending a tenant stops its mail: a job gives its accounts and groups a role that cannot sign in or send, and cancels its queued mail. See [stopping a tenant's mail](stopping-a-tenant.md) for the steps. Turning its domains off alone would not, since Stalwart 0.16.27 ignores a domain's `isEnabled` for mail.
 
 ## Accepted gaps
 

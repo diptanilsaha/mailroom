@@ -144,15 +144,17 @@ class ManagementService:
         result = self._invoke("query", filter=filter, limit=limit)
         return result.get("ids") or []
 
-    def iter_ids(self, filter: dict | None = None, page_size: int = 500) -> Iterator[str]:
+    def iter_ids(
+        self, filter: dict | None = None, page_size: int = 500, sort_by: str = "id"
+    ) -> Iterator[str]:
         """Every matching id, one query page at a time; for collections too big for one answer.
 
         Pages are cut by position, which only lines up between requests under a total order:
         unsorted, Stalwart answered overlapping pages that repeated some ids and never returned
-        others. Sorting on the id itself is the one order every type supports.
+        others. Most types sort on the id; QueuedMessage only on ``due``.
         """
 
-        sort = [{"property": "id", "isAscending": True}]
+        sort = [{"property": sort_by, "isAscending": True}]
         position = 0
         while True:
             args = {"filter": filter, "sort": sort, "position": position, "limit": page_size}

@@ -110,7 +110,7 @@ Takes `tenant`. Returns `{"tenant": "...", "secret": "..."}`. The old secret sto
 
 Each takes `tenant` and returns `{"tenant": "...", "status": "..."}`.
 
-- `suspend_tenant` stops the tenant API for the tenant at once. A background job then stops its mail, normally within a minute: its accounts and groups can no longer sign in, send or receive, and its mailing lists take no mail. Mail sent to them bounces. Nothing new can be added to the tenant. Mailboxes, credentials and DNS state stay as they are.
+- `suspend_tenant` stops the tenant API for the tenant at once. A background job then stops its mail, normally within a minute: its accounts and groups can no longer sign in, send or receive, and its mailing lists take no mail. Mail sent to them bounces, and the tenant's mail still in the queue is cancelled. Nothing new can be added to the tenant. An SMTP session that signed in before the job can keep sending for up to 10 minutes; see [stopping a tenant's mail](../stopping-a-tenant.md). Mailboxes, credentials and DNS state stay as they are.
 - `resume_tenant` makes a suspended tenant active again. The same job gives its accounts, groups and mailing lists back what they had. An account that was disabled before the suspension stays disabled.
 - The calls do not wait for the mail server. If the job fails, Mailroom runs it again every five minutes until the mail server has taken the status.
 - `archive_tenant` stops the secret for good, and stops the tenant's mail as a suspension does. An archived tenant cannot be resumed. With `delete_data` set to `true`, Mailroom also deletes the domains, mailboxes, groups and mailing lists of the tenant in the background. **This cannot be undone.** Without it, the data stays on the mail server.

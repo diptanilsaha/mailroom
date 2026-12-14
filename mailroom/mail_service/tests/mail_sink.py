@@ -20,12 +20,14 @@ class MailSink:
     """The far end of the only route off the server: an SMTP server that keeps what it is handed.
 
     It refuses recipients whose local part starts with ``reject``, which is how a test provokes
-    a bounce.
+    a bounce. While ``deferring``, it turns every recipient away for now, which keeps the mail in
+    Stalwart's queue.
     """
 
     def __init__(self) -> None:
         self.messages: list[Relayed] = []
         self.refused: list[str] = []
+        self.deferring = False
         self.server = socketserver.ThreadingTCPServer(("127.0.0.1", 0), SinkSession)
         self.server.daemon_threads = True
         self.server.sink = self
@@ -62,6 +64,8 @@ class SinkSession(socketserver.StreamRequestHandler):
             if verb.startswith("MAIL FROM:"):
                 sender, recipients = address_of(command), []
                 self.reply("250 OK")
+            elif verb.startswith("RCPT TO:") and sink.deferring:
+                self.reply("451 4.3.0 Try again later")
             elif verb.startswith("RCPT TO:") and address_of(command).startswith("reject"):
                 sink.refused.append(address_of(command))
                 self.reply("550 5.1.1 No such user")
