@@ -16,6 +16,7 @@ SINGLETON_TYPES = frozenset(
         "InMemoryStore",
         "MtaOutboundStrategy",
         "MtaStageAuth",
+        "MtaStageRcpt",
         "DnsResolver",
         "SpamSettings",
         "Enterprise",

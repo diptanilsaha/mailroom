@@ -34,6 +34,7 @@ SINGLETONS = {
     "InMemoryStore",
     "MtaOutboundStrategy",
     "MtaStageAuth",
+    "MtaStageRcpt",
     "DnsResolver",
     "SpamSettings",
     "Enterprise",

@@ -9,6 +9,7 @@ from uuid import uuid7
 import frappe
 from frappe.model.document import Document
 
+from mailroom.mail_service.cluster import suppression
 from mailroom.mail_service.doctype.mail_usage.mail_usage import get_mailboxes
 from mailroom.mail_service.mail_usage import FAILED_EVENT, get_senders_by_address
 from mailroom.utils import local_datetime, utc_iso
@@ -41,6 +42,17 @@ class MailSuppression(Document):
 
     def autoname(self) -> None:
         self.name = str(uuid7())
+
+    def after_insert(self) -> None:
+        self.sync_cluster()
+
+    def after_delete(self) -> None:
+        self.sync_cluster()
+
+    def sync_cluster(self) -> None:
+        """The cluster refuses the address at RCPT once its key is there (``cluster.suppression``)."""
+
+        suppression.sync_after_commit(frappe.db.get_value("Mail Tenant", self.tenant, "stalwart_cluster"))
 
 
 API_FIELDS = ("email", "sender", "status_code", "details", "bounced_at")

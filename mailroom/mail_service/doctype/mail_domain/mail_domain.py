@@ -8,7 +8,7 @@ from frappe.utils import cint, now
 
 from mailroom.dns.resolver import verify_dns_record, verify_spf_record
 from mailroom.mail_service.cluster import dns as cluster_dns
-from mailroom.mail_service.cluster import push
+from mailroom.mail_service.cluster import push, suppression
 from mailroom.mail_service.cluster.zone import GROUPS, build_domain_records, group_summaries
 from mailroom.mail_service.doctype.dmarc_report.dmarc_report import DMARC_REPORTS
 from mailroom.mail_service.doctype.tls_report.tls_report import TLS_REPORTS
@@ -141,6 +141,7 @@ class MailDomain(Document):
         assert_domain_available(self.domain_name, self.tenant)
 
     def after_insert(self) -> None:
+        self.sync_suppressions()
         payload = self.stalwart_payload()
         if self.flags.skip_push:  # adopted: the cluster has it; only read what it publishes
             self.insert_dns_records()
@@ -188,11 +189,18 @@ class MailDomain(Document):
         delete_managed_records(self.doctype, self.name)
 
     def after_delete(self) -> None:
+        self.sync_suppressions()
         on_a_pool = self.egress_pool or frappe.db.get_value("Mail Tenant", self.tenant, "egress_pool")
         if on_a_pool or self.allow_relaying:
             push.resync_cluster_after_commit(self.cluster)
 
     # --- Stalwart -----------------------------------------------------------------
+
+    def sync_suppressions(self) -> None:
+        """The cluster finds a sender's tenant from its domain when it checks a suppression."""
+
+        if frappe.db.exists("Mail Suppression", {"tenant": self.tenant}):
+            suppression.sync_after_commit(self.cluster)
 
     def is_live(self) -> bool:
         """Mail flows only for verified domains: proof of control comes from the published records."""

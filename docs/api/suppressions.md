@@ -7,6 +7,17 @@ Module `mailroom.api.mail.suppressions`. The conventions are in the [overview](R
 | `mail.suppressions.list_suppressions` | GET | A page of suppressed addresses, newest bounce first |
 | `mail.suppressions.remove_suppression` | DELETE | Takes an address off the list |
 
+## What happens to mail sent to a suppressed address
+
+The tenant's cluster refuses the address while the client is still submitting, for that recipient alone. The other recipients get the message, and so does the address when another tenant sends to it. No bounce is sent ([details](../suppressions.md)).
+
+| Client | What it gets for the suppressed recipient |
+| --- | --- |
+| SMTP submission | `550 5.1.1 Recipient address suppressed after a hard bounce` in reply to its `RCPT TO` |
+| JMAP | `EmailSubmission/set` creates the submission. Its `deliveryStatus` shows the recipient with `delivered: "no"` and that reply in `smtpReply`. Read it with `EmailSubmission/get` after submitting |
+
+A removed address takes mail again once a background job has updated the cluster, normally moments after the removal. An [external cluster](../../README.md#an-external-cluster) records suppressions but does not enforce them.
+
 ## What counts as a hard bounce
 
 Stalwart reports each recipient it gives up on, with the remote server's reply. Mailroom reads the enhanced status code (RFC 3463) in the reply, and suppresses the address only for a code that says the address itself is dead:
