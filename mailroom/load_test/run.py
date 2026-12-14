@@ -48,6 +48,9 @@ def get_parser() -> argparse.ArgumentParser:
     worker.add_argument("--per-sender", type=int, default=60, help="messages of the first sender")
     worker.add_argument("--others", type=int, help="messages of each other sender; default --per-sender")
     worker.add_argument("--label", default="run")
+    worker.add_argument(
+        "--wait", type=int, default=0, help="seconds to follow the scheduler sending what the job left"
+    )
     return parser
 
 
@@ -59,7 +62,7 @@ def run_suite_worker(args: argparse.Namespace) -> dict:
     frappe.init(site=args.site, sites_path=args.sites_path)
     frappe.connect()
     try:
-        return run(args.senders, args.per_sender, args.others, args.label)
+        return run(args.senders, args.per_sender, args.others, args.label, args.wait)
     finally:
         frappe.destroy()
 

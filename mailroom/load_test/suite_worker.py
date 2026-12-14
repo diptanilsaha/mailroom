@@ -4,11 +4,13 @@ from collections import Counter
 import frappe
 
 
-def run(senders: int = 3, per_sender: int = 60, others: int | None = None, label: str = "run") -> dict:
+def run(
+    senders: int = 3, per_sender: int = 60, others: int | None = None, label: str = "run", wait: int = 0
+) -> dict:
     """Suite's ``process_pending_emails`` over JMAP, run inside a Suite site connected to a test
     Mailroom: ``senders`` new members queue newsletter (Batch) mail to one more member, the first
     ``per_sender`` messages and the rest ``others`` each, and one call sends them all, as the
-    worker's job does."""
+    worker's job does. With ``wait``, it then follows what the scheduler sends of the rest."""
 
     from suite.mail.doctype.mail_queue.mail_queue import process_pending_emails
     from suite.mail.tests.base import StalwartIntegrationTestCase
@@ -51,10 +53,38 @@ def run(senders: int = 3, per_sender: int = 60, others: int | None = None, label
             f"{email} {status}": n
             for (email, status), n in Counter((r.from_email, r.status) for r in rows).items()
         }
+        if wait:
+            result["scheduler"] = wait_for_scheduler(names, wait)
     finally:
         Members._run_stalwart_cleanups()
         frappe.db.commit()
     return result
+
+
+def wait_for_scheduler(names: list[str], wait: int, every: int = 20) -> dict:
+    """Leave the rows the job did not submit to the site's scheduler, and follow their statuses
+    until all are Submitted or ``wait`` seconds pass."""
+
+    started = time.time()
+    timeline = []
+    while True:
+        frappe.db.commit()  # a fresh snapshot, to see the worker's commits
+        statuses = dict(
+            Counter(frappe.get_all("Mail Queue", filters={"name": ["in", names]}, pluck="status"))
+        )
+        elapsed = round(time.time() - started)
+        if not timeline or timeline[-1][1] != statuses:
+            timeline.append((elapsed, statuses))
+        if set(statuses) == {"Submitted"} or elapsed >= wait:
+            break
+        time.sleep(every)
+    retries = frappe.get_all("Mail Queue", filters={"name": ["in", names]}, pluck="retries")
+    return {
+        "settled_after_s": elapsed,
+        "statuses": statuses,
+        "max_retries_used": max(retries),
+        "timeline": timeline,
+    }
 
 
 def queue_newsletter(members, sender: str, to: str, count: int, label: str) -> list[str]:
