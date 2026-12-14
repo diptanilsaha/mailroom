@@ -1318,6 +1318,7 @@ class TestMailingList(TenancyTestCase):
             "Mailing List Recipient", {"mailing_list": mailing_list.name, "email": "a@acme.com"}
         )
         self.assertEqual(row.tenant, self.tenant.name)
+        self.assertEqual(UUID(row.name).version, 7)
         # The Desk list view, as opened from the tenant's connections.
         frappe.local.form_dict = frappe._dict(
             filters=frappe.as_json({"tenant": self.tenant.name}), fields='["email"]', limit=0

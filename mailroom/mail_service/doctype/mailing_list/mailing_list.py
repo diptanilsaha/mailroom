@@ -1,6 +1,8 @@
 # Copyright (c) 2026, Frappe Technologies Pvt. Ltd. and contributors
 # For license information, please see license.txt
 
+from uuid import uuid7
+
 import frappe
 from frappe import _
 from frappe.model.document import Document
@@ -144,7 +146,7 @@ class MailingList(Document):
                 RECIPIENT_COLUMNS,
                 (
                     (
-                        frappe.generate_hash(length=10),
+                        str(uuid7()),
                         self.name,
                         email,
                         1,
