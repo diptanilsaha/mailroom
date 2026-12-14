@@ -871,10 +871,8 @@ class TestConcurrentDomainCreates(TenancyTestCase):
             port=frappe.db.port,
             cur_db_name=frappe.db.cur_db_name,
         )
-        self.addCleanup(other.close)
         other.sql("set session innodb_lock_wait_timeout = 1")
         other.begin()
-        self.addCleanup(other.rollback)
         try:  # the other tenant's create, from its own connection, while this one is still open
             other.sql(
                 """insert into `tabMail Domain DNS Record` (name, parent, parenttype, parentfield, creation, modified)
@@ -883,6 +881,9 @@ class TestConcurrentDomainCreates(TenancyTestCase):
             )
         except frappe.QueryTimeoutError:
             self.fail("The open create of concurrent-a.com blocks another domain's records.")
+        finally:  # before tearDown, whose delete of concurrent-a.com's rows would wait on this row
+            other.rollback()
+            other.close()
 
 
 class TestMailAccount(TenancyTestCase):
