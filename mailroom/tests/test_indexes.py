@@ -20,6 +20,7 @@ UNIQUE_INDEXES = {
     "ARF Report": [("cluster", "stalwart_id")],
     "Egress IP Pool Address": [("ip_address",)],
     "Mail Address Alias": [("alias_email",)],
+    "Mail Suppression": [("tenant", "email")],
     "Mail Usage": [("account", "date", "account_type")],
     "Mailing List Recipient": [("mailing_list", "email")],
     "Stalwart Cluster": [("dns_zone", "label")],
