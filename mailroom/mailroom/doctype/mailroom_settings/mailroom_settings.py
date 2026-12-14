@@ -55,6 +55,8 @@ class MailroomSettings(Document):
         outbound_scan_mode: DF.Literal["Off", "Observe", "Enforce"]
         outbound_scan_reject_score: DF.Float
         public_url: DF.Data | None
+        sending_review_min_sent: DF.Int
+        sending_review_window_days: DF.Int
         rspamd_version: DF.Data | None
         server_job_timeout: DF.Int
         sign_with_ed25519: DF.Check
@@ -70,6 +72,8 @@ class MailroomSettings(Document):
         telemetry_retention_days: DF.Int
         telemetry_silence_minutes: DF.Int
         tenant_mail_zone: DF.Link | None
+        tenant_max_bounce_rate: DF.Percent
+        tenant_max_complaint_rate: DF.Percent
         tenant_user: DF.Link
         tls_report_retention_days: DF.Int
         verify_stalwart_tls: DF.Check
@@ -85,7 +89,9 @@ class MailroomSettings(Document):
         )
         self.validate_report_retention()
         self.validate_outbound_scan()
-        self.validate_at_least_one((*DELIVERY_TEST_LIMITS, "bounces_before_suppression"))
+        self.validate_at_least_one(
+            (*DELIVERY_TEST_LIMITS, "bounces_before_suppression", "sending_review_window_days")
+        )
         self.validate_blocklist_nameservers()
         self.validate_spamhaus_dqs_key()
         self.validate_telemetry()

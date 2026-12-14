@@ -24,6 +24,15 @@
   "max_disk_gb",
   "mail_used_disk_bytes",
   "raise_limits_with_age",
+  "sending_review_section",
+  "sending_review",
+  "sending_review_reason",
+  "sending_review_flagged_on",
+  "sending_review_cleared_on",
+  "column_break_sending_review",
+  "sending_review_sent",
+  "sending_review_bounce_rate",
+  "sending_review_complaint_rate",
   "defaults_section",
   "default_send_limit",
   "column_break_defaults",
@@ -195,6 +204,70 @@
    "permlevel": 1
   },
   {
+   "collapsible": 1,
+   "collapsible_depends_on": "eval:doc.sending_review == 'Flagged'",
+   "fieldname": "sending_review_section",
+   "fieldtype": "Section Break",
+   "label": "Sending Review"
+  },
+  {
+   "description": "Flagged by the daily job when the tenant's bounce or complaint rate is over the limit in Mailroom Settings. Nothing else happens on its own: set it to Cleared once reviewed.",
+   "fieldname": "sending_review",
+   "fieldtype": "Select",
+   "in_standard_filter": 1,
+   "label": "Sending Review",
+   "options": "\nFlagged\nCleared",
+   "permlevel": 1
+  },
+  {
+   "fieldname": "sending_review_reason",
+   "fieldtype": "Small Text",
+   "label": "Limits Crossed",
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sending_review_flagged_on",
+   "fieldtype": "Date",
+   "label": "Flagged On",
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "description": "The job judges only the days after it.",
+   "fieldname": "sending_review_cleared_on",
+   "fieldtype": "Date",
+   "label": "Cleared On",
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "column_break_sending_review",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "In the window that was flagged.",
+   "fieldname": "sending_review_sent",
+   "fieldtype": "Int",
+   "label": "Recipients Sent",
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sending_review_bounce_rate",
+   "fieldtype": "Percent",
+   "label": "Bounce Rate",
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "fieldname": "sending_review_complaint_rate",
+   "fieldtype": "Percent",
+   "label": "Complaint Rate",
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
    "fieldname": "defaults_section",
    "fieldtype": "Section Break",
    "label": "Defaults"
@@ -293,6 +366,11 @@
    "link_fieldname": "tenant"
   },
   {
+   "group": "Directory",
+   "link_doctype": "Mailing List Recipient",
+   "link_fieldname": "tenant"
+  },
+  {
    "group": "Reports",
    "link_doctype": "DMARC Report",
    "link_fieldname": "tenant"
@@ -306,9 +384,24 @@
    "group": "Reports",
    "link_doctype": "ARF Report",
    "link_fieldname": "tenant"
+  },
+  {
+   "group": "Sending",
+   "link_doctype": "Mail Usage",
+   "link_fieldname": "tenant"
+  },
+  {
+   "group": "Sending",
+   "link_doctype": "Mail Suppression",
+   "link_fieldname": "tenant"
+  },
+  {
+   "group": "Sending",
+   "link_doctype": "Mail Delivery Test",
+   "link_fieldname": "tenant"
   }
  ],
- "modified": "2026-12-09 23:45:00.000000",
+ "modified": "2026-12-14 19:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mailroom",
  "name": "Mail Tenant",

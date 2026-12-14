@@ -1,0 +1,28 @@
+{% extends "templates/operator_emails/base.html" %}
+{% set heading = tenant ~ " is flagged for sending review" %}
+{% set message = "Over the days below, the mail " ~ tenant ~ " sent bounced or drew complaints at more than the Tenant Sending Review limits of Mailroom Settings allow. Mailroom only flags the tenant: review its mail, then set its Sending Review to Cleared." %}
+{% set fine_print = "Nothing else happens on its own. The tenant is not flagged again until it is cleared, and then only on the days after that." %}
+{% set button = "View tenant" %}
+{% set note = "You are receiving this because your address is in the Server Alert Recipients of Mailroom Settings." %}
+{% block details %}
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin: 24px 0 0; background-color: #f8f8f8; border-radius: 12px;">
+	<tr>
+		<td style="padding: 6px 18px;">
+			<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="font-size: 14px; line-height: 1.5;">
+				<tr>
+					<td style="padding: 12px 0; width: 104px; vertical-align: top; color: #7c7c7c; border-bottom: 1px solid #ededed;">Days</td>
+					<td style="padding: 12px 0; color: #383838; border-bottom: 1px solid #ededed;">{{ window | e }}</td>
+				</tr>
+				<tr>
+					<td style="padding: 12px 0; width: 104px; vertical-align: top; color: #7c7c7c; border-bottom: 1px solid #ededed;">Sent</td>
+					<td style="padding: 12px 0; color: #383838; border-bottom: 1px solid #ededed;">{{ sent | e }} recipients, {{ failed | e }} failed, {{ complaints | e }} complaints</td>
+				</tr>
+				<tr>
+					<td style="padding: 12px 0; width: 104px; vertical-align: top; color: #7c7c7c;">Limits crossed</td>
+					<td style="padding: 12px 0; color: #383838; word-break: break-word;">{% for line in reason.splitlines() %}{{ line | e }}{% if not loop.last %}<br />{% endif %}{% endfor %}</td>
+				</tr>
+			</table>
+		</td>
+	</tr>
+</table>
+{% endblock %}

@@ -35,6 +35,12 @@
   "warmup_max_bounce_rate",
   "column_break_ip_warmup",
   "warmup_max_complaint_rate",
+  "sending_review_section",
+  "tenant_max_bounce_rate",
+  "tenant_max_complaint_rate",
+  "column_break_sending_review",
+  "sending_review_window_days",
+  "sending_review_min_sent",
   "stalwart_tab",
   "versions_section",
   "stalwart_version",
@@ -286,6 +292,52 @@
    "reqd": 1
   },
   {
+   "fieldname": "sending_review_section",
+   "fieldtype": "Section Break",
+   "label": "Tenant Sending Review",
+   "description": "A daily job flags an Active tenant over either rate on its Mail Tenant and mails the Server Alert Recipients. It only flags."
+  },
+  {
+   "default": "5",
+   "description": "Recipients that failed, of those the tenant sent in the window.",
+   "fieldname": "tenant_max_bounce_rate",
+   "fieldtype": "Percent",
+   "label": "Tenant Max Bounce Rate",
+   "non_negative": 1,
+   "reqd": 1
+  },
+  {
+   "default": "0.3",
+   "description": "ARF complaints (abuse, fraud) about the tenant's mail received in the window, of the recipients it sent.",
+   "fieldname": "tenant_max_complaint_rate",
+   "fieldtype": "Percent",
+   "label": "Tenant Max Complaint Rate",
+   "non_negative": 1,
+   "reqd": 1
+  },
+  {
+   "fieldname": "column_break_sending_review",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "7",
+   "description": "The UTC days before today that the job reads.",
+   "fieldname": "sending_review_window_days",
+   "fieldtype": "Int",
+   "label": "Sending Review Window (Days)",
+   "non_negative": 1,
+   "reqd": 1
+  },
+  {
+   "default": "500",
+   "description": "A tenant that sent fewer recipients in the window is not judged.",
+   "fieldname": "sending_review_min_sent",
+   "fieldtype": "Int",
+   "label": "Min Recipients for Sending Review",
+   "non_negative": 1,
+   "reqd": 1
+  },
+  {
    "fieldname": "stalwart_tab",
    "fieldtype": "Tab Break",
    "label": "Stalwart"
@@ -521,7 +573,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-12-14 17:00:00.000000",
+ "modified": "2026-12-14 18:00:00.000000",
  "modified_by": "Administrator",
  "module": "Mailroom",
  "name": "Mailroom Settings",

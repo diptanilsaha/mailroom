@@ -10,11 +10,9 @@ from frappe.model.document import Document
 from frappe.utils import cint, getdate
 
 from mailroom.mail_service.cluster import egress, warmup
+from mailroom.mail_service.doctype.arf_report.arf_report import COMPLAINT_TYPES
 from mailroom.mail_service.doctype.mail_usage.mail_usage import utc_today
 from mailroom.utils import get_config, local_datetime, log_exception
-
-# The feedback of a recipient who did not want the mail.
-COMPLAINT_TYPES = ("abuse", "fraud")
 
 
 class EgressIPWarmup(Document):

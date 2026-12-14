@@ -80,6 +80,7 @@ scheduler_events = {
         "mailroom.mail_telemetry.warehouse.prune_expired_rows",
         "mailroom.mail_service.doctype.mail_usage.mail_usage.prune_usage_job",
         "mailroom.mail_service.tenancy.limit_steps.raise_aged_tenants",
+        "mailroom.mail_service.tenancy.sending_review.review_tenants",
     ],
 }
 
