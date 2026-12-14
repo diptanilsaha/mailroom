@@ -25,7 +25,10 @@ def client_for(doc: Document):
 
 def push_create(doc: Document, service: str, payload) -> str:
     created = getattr(client_for(doc), service).create(payload)
-    doc.db_set("stalwart_id", created["id"], update_modified=False)
+    # Not db_set: it locks the document's child rows by parent, and for a new document that range
+    # is the gap a neighbour's rows go into, which deadlocked concurrent domain creates.
+    doc.stalwart_id = created["id"]
+    frappe.db.set_value(doc.doctype, doc.name, "stalwart_id", created["id"], update_modified=False)
     return created["id"]
 
 

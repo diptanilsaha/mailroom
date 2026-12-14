@@ -2,6 +2,7 @@ from unittest.mock import patch
 from uuid import UUID
 
 import frappe
+from frappe.database import get_db
 from frappe.query_builder import Table
 from frappe.tests import IntegrationTestCase
 
@@ -226,7 +227,8 @@ class TestMailTenant(TenancyTestCase):
 
 class TestMailDomain(TenancyTestCase):
     def test_domain_is_created_on_stalwart_with_dns_records(self) -> None:
-        domain = self.make_domain(is_verified=0)
+        sent = {"record_type": "TXT", "host": "@", "value": "v=spf1 -all", "category": "SPF"}
+        domain = self.make_domain(is_verified=0, authentication_records=[sent])
 
         live = self.fake.find("Domain", name="acme.com")
         self.assertEqual(domain.stalwart_id, live["id"])
@@ -262,6 +264,14 @@ class TestMailDomain(TenancyTestCase):
         )
         self.assertEqual(api["dns_records"][0]["group"], "authentication_records")
         self.assertFalse(domain.is_verified)
+        # Stored as built from the zone; a row sent with the domain does not survive.
+        stored = frappe.get_doc("Mail Domain", "acme.com")
+        self.assertEqual(
+            [(r.category, r.host, r.value) for r in stored.dns_rows()],
+            [(r.category, r.host, r.value) for r in domain.dns_rows()],
+        )
+        self.assertEqual(stored.dns_zone_file, domain.dns_zone_file)
+        self.assertIsNotNone(stored.last_refreshed_at)
 
     def test_adoption_records_what_the_cluster_holds_without_pushing(self) -> None:
         from mailroom.mail_service.tenancy.adopt import adopt_directory
@@ -838,6 +848,41 @@ class TestMailDomain(TenancyTestCase):
         domain.delete()
         self.assertIsNone(self.fake.find("Domain", name="acme.com"))
         self.assertEqual(self.fake.all("DkimSignature"), [])
+
+
+class TestConcurrentDomainCreates(TenancyTestCase):
+    def setUp(self) -> None:
+        # Turning Skip Domain Verification off rechecks the site's vouched domains inside this
+        # transaction; their record locks are not the create's.
+        with patch("mailroom.mail_service.doctype.mail_domain.mail_domain.recheck_vouched_domains"):
+            super().setUp()
+
+    def test_a_create_does_not_block_another_domain_s_records(self) -> None:
+        # Two tenants adding domains at once deadlocked: each create locked the gap in the record
+        # table's parent index that the other's rows go into, then waited to insert its own.
+        self.make_domain("concurrent-a.com", is_verified=0)
+        self.assertTrue(frappe.db.exists("Mail Domain DNS Record", {"parent": "concurrent-a.com"}))
+
+        other = get_db(
+            socket=frappe.db.socket,
+            host=frappe.db.host,
+            user=frappe.db.user,
+            password=frappe.db.password,
+            port=frappe.db.port,
+            cur_db_name=frappe.db.cur_db_name,
+        )
+        self.addCleanup(other.close)
+        other.sql("set session innodb_lock_wait_timeout = 1")
+        other.begin()
+        self.addCleanup(other.rollback)
+        try:  # the other tenant's create, from its own connection, while this one is still open
+            other.sql(
+                """insert into `tabMail Domain DNS Record` (name, parent, parenttype, parentfield, creation, modified)
+                values (%s, 'concurrent-b.com', 'Mail Domain', 'authentication_records', now(), now())""",
+                frappe.generate_hash(length=10),
+            )
+        except frappe.QueryTimeoutError:
+            self.fail("The open create of concurrent-a.com blocks another domain's records.")
 
 
 class TestMailAccount(TenancyTestCase):
