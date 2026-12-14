@@ -22,7 +22,7 @@ From `apps/mailroom` of a bench that holds a test Mailroom site, a test Stalwart
 | `many-tenants --tenants 50 --per-second 1 --seconds 60` | Each tenant reads accounts, domains, lists and `ping` at that pace, `0` as fast as answered |
 | `big-list --recipients 1000` | Grows the last tenant to that many accounts, creates a list of them in one call, pages it, sends it one message over JMAP and times its arrival at 25 members |
 | `submission --senders 20 --messages 100` | Each sender submits over JMAP as fast as the cluster accepts |
-| `suite-worker --site <suite-site> --senders 3 --per-sender 60 [--others 30]` | New Suite members queue newsletter (Batch) mail, and one `process_pending_emails` call sends it, as the worker's job does |
+| `suite-worker --site <suite-site> --senders 3 --per-sender 60 [--others 30] [--wait 1500]` | New Suite members queue newsletter (Batch) mail, and one `process_pending_emails` call sends it, as the worker's job does. `--wait` then follows the site's scheduler sending the rest, so the bench's runner must run the same Suite code |
 | `teardown` | Archives the load tenants and deletes their data |
 
 `setup` saves the tenants to the state file even when it fails. The client retries a 508 (a deadlock the server rolled back) and a 429 (refused before any work, so it waits for the next minute); every attempt stays in the samples.
@@ -76,6 +76,15 @@ A list takes no address of another tenant on its cluster (404 "Address … is no
 | The same while 50 senders also submit | 180 submitted in 4.7 s (38/s); a full batch of 2500 would take about 65 s, well inside the 1500 s timeout |
 | 1 sender × 200 | 90 submitted, then 452. At 67 failures (33.5% of the batch) the job aborts; 43 rows stay Queued |
 | 1 sender × 200, then 2 senders × 30 | 90 submitted, 86 failed, then the abort. The other two senders' 60 rows were never tried |
+
+## Rechecked on the local test chain, 2026-12-14
+
+The same chain, with Mailroom and Suite at `develop` after the changes for findings 1 and 2, and the bench's runner restarted on that code.
+
+| Run | Before | After |
+| --- | --- | --- |
+| `concurrent-domains`, 16, 8 and 2 at once, three tries each | 12 of 16 and 4 of 8 failed with 508; p50 2.9 s at 16 | 78 of 78 created, no 508; p50 1.8–2.3 s at 16 |
+| `suite-worker --senders 3 --per-sender 200 --others 30 --wait 1500` | Not run in this shape; 1 sender × 200 then 2 × 30 aborted and never tried the other senders' rows | The job did not abort: both other senders' 30 went out, and the first sender's 90, then 110 rows waited. The scheduler sent those in its next two runs: all 260 submitted 320 s after the job, no retries used |
 
 ## Findings
 
