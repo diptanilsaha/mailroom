@@ -4,7 +4,7 @@ Module `mailroom.api.client`. An app such as Suite Cloud uses it to create tenan
 
 ## Set up a client
 
-1. Create a **User** for the app. Give it only the **Mailroom Client** role.
+1. Create a **User** for the app. Give it only the **Mailroom Client** role. Add the **Mailroom Trusted Client** role only for an app that sets the plans of its tenants, such as Suite Cloud: it can then set their `max_disk_gb`.
 2. On the User, click **Generate Keys**. Copy the API secret, because Frappe shows it only once.
 3. Set **Restrict IP** on the User to the addresses of the app. Frappe also checks them for requests with the API key.
 4. Set **Tenant Mail Zone** in Mailroom Settings, if the app needs hosted domains.
@@ -79,15 +79,17 @@ Takes `tenant`, and any of `title`, `contact_email`, `limits`, `allowed_ips` and
 
 ### Limits
 
-`limits` is an object with any of `max_domains`, `max_accounts`, `max_groups`, `max_mailing_lists`, `default_disk_quota_gb` and `max_daily_send_limit`. Limits that you do not name stay as they are.
+`limits` is an object with any of `max_domains`, `max_accounts`, `max_groups`, `max_mailing_lists`, `default_disk_quota_gb`, `max_daily_send_limit` and `default_daily_send_limit`, and `max_disk_gb` for a trusted client. Limits that you do not name stay as they are.
 
-Each value is a number from 0 to 2147483647, and only `default_disk_quota_gb` can have a fraction. **0 means unlimited.** Any other value, such as text or `null`, is a 400, and so is a limit with another name.
+Each value is a number from 0 to 2147483647, and only `default_disk_quota_gb` and `max_disk_gb` can have a fraction. **0 means unlimited.** Any other value, such as text or `null`, is a 400, and so is a limit with another name. A `max_disk_gb` from a client without the **Mailroom Trusted Client** role is a 403.
 
 On `create_tenant`, a limit that is not named takes that of a new tenant, which the operators set: by default 1 domain, 10 accounts, 5 groups, 5 mailing lists and 50 recipients a day for each account. A limit that the operators set no start for is unlimited, and so is one that you name as 0. Each day, Mailroom then sets the limits to those of the tenant's age, whatever they were. A limit that you named, on create or on update, therefore holds only until the next day, and so does one of 0. To keep the limits of a plan, pass `raise_limits_with_age` as false; you then raise them yourself. See [new tenants](../sending-limits.md#new-tenants).
 
-`max_disk_gb` in the profile is the disk that the accounts and groups of the tenant can have together. A client cannot set it, and neither can the tenant: a new tenant gets that of a new tenant, by default 15 GB, Mailroom raises it with the tenant's age, and an operator can change it. With a `max_disk_gb`, each account and group must have a [disk quota](accounts.md#quotas), and their quotas together cannot be above it. `default_disk_quota_gb` is the disk quota of a new account or group that names none. 0 gives it none, and it cannot be above `max_disk_gb`. The tenant can also set it. A client whose tenants do not name a disk quota with each account and group passes a `default_disk_quota_gb` on `create_tenant`.
+`max_disk_gb` is the disk that the accounts and groups of the tenant can have together. Only a trusted client sets it, and the tenant cannot: a new tenant gets that of a new tenant, by default 15 GB, Mailroom raises it with the tenant's age, and an operator can change it. A trusted client that keeps the disk of its tenants itself names it as 0 on `create_tenant`. With a `max_disk_gb`, each account and group must have a [disk quota](accounts.md#quotas), and their quotas together cannot be above it. `default_disk_quota_gb` is the disk quota of a new account or group that names none. 0 gives it none, and it cannot be above `max_disk_gb`. The tenant can also set it. A client whose tenants do not name a disk quota with each account and group passes a `default_disk_quota_gb` on `create_tenant`.
 
 `max_daily_send_limit` is the highest [send limit](accounts.md#send-limits) an account of the tenant may have, in recipients per UTC day. It does not have to be one of the tenant's `send_limits`: an account at the limit gets the highest of them within it. 0 means none.
+
+`default_daily_send_limit` is the send limit a new account starts at. It must be one of the cluster's limits within `max_daily_send_limit`, or the call is a 422. The accounts that exist keep theirs. The tenant can also change it.
 
 | Change | Effect |
 | --- | --- |

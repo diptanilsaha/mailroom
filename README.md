@@ -83,9 +83,10 @@ firewall steps use, and Server Jobs run that copy even when the host has its own
 only needs an SSH client (`apt install openssh-client`; Frappe Cloud installs it from
 `pyproject.toml`).
 
-Operators are System Managers. Installing creates two roles without desk access. **Mailroom Client**
+Operators are System Managers. Installing creates three roles without desk access. **Mailroom Client**
 is for an app that creates and manages tenants. It has no DocType permissions, so it reaches only the
-[client API](docs/api/client.md). **Mail Tenant** is for the **Tenant User** of Mailroom Settings:
+[client API](docs/api/client.md). **Mailroom Trusted Client**, given with it, also lets the app set
+the Total Disk Quota of its tenants. **Mail Tenant** is for the **Tenant User** of Mailroom Settings:
 a request signed with a tenant's id and secret runs as that user, whichever tenant it is. Installing
 creates the user, and an operator may name another that holds the role and is no System Manager.
 The role opens the tenant-owned DocTypes (domains, accounts, groups, lists, reports) and the Mail
