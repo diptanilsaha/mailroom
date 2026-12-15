@@ -10,6 +10,7 @@ from mailroom.mail_service.tenancy.permissions import (
     TENANT_ROLE,
     TENANT_USER,
     TENANT_USER_NAME,
+    TRUSTED_CLIENT_ROLE,
 )
 from mailroom.mail_telemetry import TELEMETRY_USER, TELEMETRY_USER_NAME
 from mailroom.mail_telemetry.install import DEPLOYED
@@ -17,8 +18,8 @@ from mailroom.mail_telemetry.warehouse import INSIGHTS, Warehouse, is_insights_i
 
 # None has the desk. The Tenant User reaches only what the tenant of its request owns (see
 # mailroom.mail_service.tenancy.permissions). A client has no DocType permissions: it reaches only
-# the client API. Operators are System Managers.
-ROLES = ((TENANT_ROLE, 0), (CLIENT_ROLE, 0))
+# the client API; a trusted one may also set a tenant's Total Disk Quota. Operators are System Managers.
+ROLES = ((TENANT_ROLE, 0), (CLIENT_ROLE, 0), (TRUSTED_CLIENT_ROLE, 0))
 
 
 def before_install() -> None:

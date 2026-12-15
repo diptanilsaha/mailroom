@@ -5,13 +5,15 @@ from frappe import _
 from frappe.utils import sbool
 
 from mailroom.api.client import client_api, owned_tenant
-from mailroom.api.tenant import InvalidInputError, as_list
+from mailroom.api.tenant import InvalidInputError, as_list, get_send_limit
+from mailroom.mail_service.tenancy.permissions import TRUSTED_CLIENT_ROLE
 from mailroom.mail_service.tenancy.placement import pick_cluster
 
 COUNT_LIMITS = ("max_domains", "max_accounts", "max_groups", "max_mailing_lists")
-WHOLE_LIMITS = (*COUNT_LIMITS, "max_daily_send_limit")
-# Not the Total Disk Quota: only the steps and an operator set it.
-LIMITS = (*COUNT_LIMITS, "default_disk_quota_gb", "max_daily_send_limit")
+DEFAULT_SEND_LIMIT = "default_daily_send_limit"  # a value of the cluster's Mail Send Limits
+WHOLE_LIMITS = (*COUNT_LIMITS, "max_daily_send_limit", DEFAULT_SEND_LIMIT)
+LIMITS = (*COUNT_LIMITS, "default_disk_quota_gb", "max_daily_send_limit", DEFAULT_SEND_LIMIT)
+TRUSTED_LIMITS = ("max_disk_gb",)  # otherwise only the steps and an operator set the Total Disk Quota
 LIMIT_CAP = 2**31 - 1  # what an Int column holds
 ALLOWED_IPS_CAP = 100
 
@@ -192,7 +194,12 @@ def set_profile(
         tenant.allowed_ips = "\n".join(as_list(allowed_ips, ALLOWED_IPS_CAP))
     if raise_limits_with_age is not None:
         tenant.raise_limits_with_age = int(sbool(raise_limits_with_age))
-    tenant.update(get_limits(limits))
+    limits = get_limits(limits)
+    tenant.update({name: value for name, value in limits.items() if name != DEFAULT_SEND_LIMIT})
+    if DEFAULT_SEND_LIMIT in limits:  # after the Max Daily Send Limit, which bounds it
+        tenant.default_send_limit = get_send_limit(
+            tenant, tenant.stalwart_cluster, limits[DEFAULT_SEND_LIMIT]
+        )
 
 
 def set_client_type(tenant, client_type: str | None) -> None:
@@ -215,9 +222,17 @@ def get_limits(limits: Any) -> dict:
     so anything else is a 400."""
 
     limits = limits or {}
-    if not isinstance(limits, dict) or set(limits) - set(LIMITS):
+    names = (*LIMITS, *TRUSTED_LIMITS)
+    if not isinstance(limits, dict) or set(limits) - set(names):
         frappe.throw(
-            _("Send limits as an object with any of: {0}.").format(", ".join(LIMITS)), InvalidInputError
+            _("Send limits as an object with any of: {0}.").format(", ".join(names)), InvalidInputError
+        )
+    if set(limits) & set(TRUSTED_LIMITS) and TRUSTED_CLIENT_ROLE not in frappe.get_roles():
+        frappe.throw(
+            _("Only a client with the {0} role may set {1}.").format(
+                TRUSTED_CLIENT_ROLE, ", ".join(TRUSTED_LIMITS)
+            ),
+            frappe.PermissionError,
         )
     for name, value in limits.items():
         allowed = (int,) if name in WHOLE_LIMITS else (int, float)

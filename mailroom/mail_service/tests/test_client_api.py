@@ -10,7 +10,7 @@ from mailroom.api.client import domains, tenants
 from mailroom.api.mail import domains as tenant_domains
 from mailroom.api.tenant import InvalidInputError, authenticate
 from mailroom.mail_service.tenancy.hosted_domain import HostedObjectError
-from mailroom.mail_service.tenancy.permissions import CLIENT_ROLE, get_tenant_user
+from mailroom.mail_service.tenancy.permissions import CLIENT_ROLE, TRUSTED_CLIENT_ROLE, get_tenant_user
 from mailroom.mail_service.tests.fixtures import (
     make_client,
     make_tenant,
@@ -151,8 +151,7 @@ class TestClientTenants(ClientFixtures, TenantApiTestCase):
             {"max_accounts": 2**31},
             {"default_disk_quota_gb": float("nan")},
             {"default_disk_quota_gb": float("inf")},
-            {"max_disk_gb": 100},  # only the steps and an operator set the Total Disk Quota
-            {"max_disk_gb": 0},
+            {"default_daily_send_limit": 2.5},
             {"user": "Administrator"},
             {"stalwart_cluster": "x"},
         ):
@@ -175,6 +174,37 @@ class TestClientTenants(ClientFixtures, TenantApiTestCase):
         for field in ("title", "contact_email"):
             self.assertRaises(InvalidInputError, tenants.update_tenant, tenant, **{field: " "})
         self.assertRaises(frappe.ValidationError, tenants.update_tenant, tenant, allowed_ips=["nonsense"])
+
+    def test_only_a_trusted_client_sets_the_total_disk_quota(self) -> None:
+        tenant = self.create()["tenant"]
+        for limits in ({"max_disk_gb": 100}, {"max_disk_gb": 0}):
+            with self.subTest(limits=limits):
+                self.assertRaises(frappe.PermissionError, tenants.update_tenant, tenant, limits=limits)
+                self.assertRaises(frappe.PermissionError, self.create, "suite-2", limits=limits)
+
+        frappe.set_user("Administrator")
+        frappe.get_doc("User", self.client).add_roles(TRUSTED_CLIENT_ROLE)
+        self.act_as_client()
+        limits = {"max_disk_gb": 0, "default_disk_quota_gb": 50}
+        created = self.create("suite-2", limits=limits, raise_limits_with_age=False)
+        self.assertLessEqual(limits.items(), created["limits"].items())  # the step for 0 days sets none
+        updated = tenants.update_tenant(created["tenant"], limits={"max_disk_gb": 500})
+        self.assertEqual(updated["limits"]["max_disk_gb"], 500)
+
+    def test_a_client_sets_the_default_send_limit(self) -> None:
+        limits = {"max_daily_send_limit": 1000, "default_daily_send_limit": 1000}
+        created = self.create(limits=limits, raise_limits_with_age=False)
+        self.assertLessEqual(limits.items(), created["limits"].items())
+        updated = tenants.update_tenant(created["tenant"], limits={"default_daily_send_limit": 500})
+        self.assertEqual(updated["limits"]["default_daily_send_limit"], 500)
+        for daily in (300, 2500):  # not one of the cluster's, and above the Max Daily Send Limit
+            with self.subTest(daily=daily):
+                self.assertRaises(
+                    frappe.ValidationError,
+                    tenants.update_tenant,
+                    created["tenant"],
+                    limits={"default_daily_send_limit": daily},
+                )
 
     def test_a_client_says_whether_its_tenant_s_limits_rise_with_age(self) -> None:
         self.assertTrue(self.create()["raise_limits_with_age"])

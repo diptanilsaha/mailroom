@@ -13,6 +13,7 @@ from mailroom.utils import get_config
 
 TENANT_ROLE = "Mail Tenant"
 CLIENT_ROLE = "Mailroom Client"  # an app that manages its tenants through mailroom.api.client
+TRUSTED_CLIENT_ROLE = "Mailroom Trusted Client"  # a client that may also set a tenant's Total Disk Quota
 TENANT_USER = "tenant@mailroom.internal"  # the Tenant User a new site starts with
 TENANT_USER_NAME = "Mail Tenant"
 
