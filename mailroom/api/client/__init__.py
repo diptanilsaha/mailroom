@@ -51,7 +51,7 @@ def owned_active_tenant(tenant: str):
     return doc
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @client_api
 def ping() -> dict:
     """Confirms the key, and returns the zone of hosted domains (``null`` when there is none)."""
@@ -59,7 +59,7 @@ def ping() -> dict:
     return {"client": frappe.session.user, "tenant_mail_zone": get_config("tenant_mail_zone") or None}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @client_api
 def list_mail_regions() -> list[dict]:
     """The regions a new tenant can be placed in: those with a cluster that takes tenants."""

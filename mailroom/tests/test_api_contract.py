@@ -1,10 +1,13 @@
 """The REST contract every API function keeps: its verb follows its name, bad input is a 400."""
 
+import importlib
+import pkgutil
 from datetime import datetime
 
 import frappe
 from frappe.tests import UnitTestCase
 
+import mailroom
 from mailroom.api import client, send_usage, telemetry, tenant
 from mailroom.api.client import domains as client_domains
 from mailroom.api.client import tenants as client_tenants
@@ -40,6 +43,8 @@ VERB_BY_PREFIX = {
     "delete_": "DELETE",
     "remove_": "DELETE",
 }
+FENCES = ("is_tenant_api", "is_client_api", "is_telemetry_api")
+SKIPPED_PACKAGES = (".tests", ".test_", ".patches", ".load_test")
 
 
 def api_functions(modules=MODULES):
@@ -49,6 +54,14 @@ def api_functions(modules=MODULES):
         for name, member in vars(module).items():
             if callable(member) and member in frappe.whitelisted and member.__module__ == module.__name__:
                 yield f"{module.__name__}.{name}", name, member
+
+
+def import_whole_app() -> None:
+    """Imports every module of the app, so each whitelisted function is registered."""
+
+    for module in pkgutil.walk_packages(mailroom.__path__, "mailroom."):
+        if not any(part in module.name for part in SKIPPED_PACKAGES):
+            importlib.import_module(module.name)
 
 
 def expected_verb(name: str) -> str:
@@ -91,6 +104,24 @@ class TestApiVerbs(UnitTestCase):
             with self.subTest(path):
                 self.assertTrue(getattr(function, "is_telemetry_api", False))
         self.assertEqual(names, {"webhook", "otlp", "outbound_scans", "record"})
+
+
+class TestWebsiteUsers(UnitTestCase):
+    """The tenant, client and telemetry users are Website Users: the API is open to them, and the
+    fence of each endpoint decides who may call it. Every other method stays closed to them."""
+
+    def test_every_endpoint_is_open_to_website_users(self) -> None:
+        for path, _, function in api_functions(MODULES + CLIENT_MODULES + SERVER_MODULES):
+            with self.subTest(path):
+                self.assertIn(function, frappe.website_user_methods)
+
+    def test_only_fenced_endpoints_are_open_to_website_users(self) -> None:
+        import_whole_app()
+        for function in frappe.website_user_methods:
+            if not function.__module__.startswith("mailroom."):
+                continue
+            with self.subTest(f"{function.__module__}.{function.__name__}"):
+                self.assertTrue(any(getattr(function, fence, False) for fence in FENCES))
 
 
 class TestApiInput(UnitTestCase):

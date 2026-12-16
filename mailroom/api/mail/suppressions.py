@@ -9,7 +9,7 @@ from mailroom.mail_service.doctype.mail_suppression.mail_suppression import get_
 SUPPRESSION_PAGE_CAP = 500
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @tenant_api
 def list_suppressions(search: str | None = None, start: int = 0, limit: int = 50) -> dict:
     """Newest bounce first; ``search`` matches the address."""
@@ -26,7 +26,7 @@ def list_suppressions(search: str | None = None, start: int = 0, limit: int = 50
     return {"items": get_payloads(names), "total": total}
 
 
-@frappe.whitelist(methods=["DELETE"])
+@frappe.whitelist(methods=["DELETE"], allow_website_user=True)
 @tenant_api
 def remove_suppression(email: str) -> None:
     """Lets mail go to ``email`` again, as when its owner says the mailbox is back."""

@@ -446,7 +446,7 @@ def as_datetime(value: Any) -> datetime | None:
         )
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @tenant_api
 def ping() -> dict:
     """Confirms the credentials and returns where the tenant's mail lives."""
@@ -454,7 +454,7 @@ def ping() -> dict:
     return current_tenant().to_api()
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @tenant_api
 def get_disk_usage(fresh: bool = False) -> dict:
     """The disk the tenant's accounts and groups use together, served from a short-lived cache;
@@ -463,7 +463,7 @@ def get_disk_usage(fresh: bool = False) -> dict:
     return current_tenant().get_disk_usage(sbool(fresh))
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @tenant_api
 def get_send_usage(months: int = 12) -> dict:
     """The recipients the tenant's accounts sent per UTC month, newest first, for the last
@@ -473,7 +473,7 @@ def get_send_usage(months: int = 12) -> dict:
     return {"months": tenant_usage_by_month(current_tenant().name, page_size(months, SEND_USAGE_MONTHS_CAP))}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @tenant_api
 def get_mail_activity(days: int = 30) -> dict:
     """What the tenant's accounts and groups sent, failed to send and received per UTC day, newest
@@ -483,7 +483,7 @@ def get_mail_activity(days: int = 30) -> dict:
     return {"days": tenant_usage_by_day(current_tenant().name, page_size(days, MAIL_ACTIVITY_DAYS_CAP))}
 
 
-@frappe.whitelist(methods=["PATCH"])
+@frappe.whitelist(methods=["PATCH"], allow_website_user=True)
 @tenant_api
 def update_tenant_profile(
     title: str | None = None,

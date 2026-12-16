@@ -124,7 +124,7 @@ def push_api(fn: Callable) -> Callable:
     return wrapper
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @push_api
 def webhook(events: list) -> dict:
     """Stalwart's WebHook: ``{"events": [{id, createdAt, type, data}]}``, the stream in the URL.
@@ -153,7 +153,7 @@ def webhook(events: list) -> dict:
     return {"accepted": len(rows), "skipped": len(problems)}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @push_api
 def otlp() -> Response:
     """Stalwart's OTLP metrics push: an ``ExportMetricsServiceRequest`` in protobuf. Answers 200
@@ -174,7 +174,7 @@ def otlp() -> Response:
     return Response(status=200)  # an empty ExportMetricsServiceResponse
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @push_api
 def outbound_scans(scans: list) -> dict:
     """The scan shipper of a node: ``{"scans": [record]}``, one record per message Rspamd scanned

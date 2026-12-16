@@ -18,20 +18,20 @@ from mailroom.mail_service.doctype.mailing_list.mailing_list import list_payload
 from mailroom.mail_service.tenancy import sync
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @tenant_api
 def list_mailing_lists(search: str | None = None, start: int = 0, limit: int = 100) -> dict:
     names, total = owned_page("Mailing List", search, start, limit, PAGE_CAP)
     return {"items": list_payloads(names), "total": total}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @tenant_api
 def get_mailing_list(email: str) -> dict:
     return owned("Mailing List", email).to_api()
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @tenant_api
 def create_mailing_list(
     email: str,
@@ -59,7 +59,7 @@ def create_mailing_list(
     return doc.to_api()
 
 
-@frappe.whitelist(methods=["PATCH"])
+@frappe.whitelist(methods=["PATCH"], allow_website_user=True)
 @tenant_api
 def update_mailing_list(email: str, description: str | None = None) -> dict:
     doc = owned("Mailing List", email)
@@ -69,7 +69,7 @@ def update_mailing_list(email: str, description: str | None = None) -> dict:
     return doc.to_api()
 
 
-@frappe.whitelist(methods=["PUT"])
+@frappe.whitelist(methods=["PUT"], allow_website_user=True)
 @tenant_api
 def set_aliases(email: str, aliases: list | str | None = None) -> dict:
     doc = owned("Mailing List", email)
@@ -78,19 +78,19 @@ def set_aliases(email: str, aliases: list | str | None = None) -> dict:
     return doc.to_api()
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @tenant_api
 def add_alias(email: str, alias: str, description: str | None = None) -> dict:
     return alias_rows.add("Mailing List", email, alias, description).to_api()
 
 
-@frappe.whitelist(methods=["DELETE"])
+@frappe.whitelist(methods=["DELETE"], allow_website_user=True)
 @tenant_api
 def remove_alias(email: str, alias: str) -> dict:
     return alias_rows.remove("Mailing List", email, alias).to_api()
 
 
-@frappe.whitelist(methods=["PUT"])
+@frappe.whitelist(methods=["PUT"], allow_website_user=True)
 @tenant_api
 def set_alias_enabled(email: str, alias: str, enabled: bool) -> dict:
     return alias_rows.set_enabled("Mailing List", email, alias, sbool(enabled)).to_api()
@@ -99,7 +99,7 @@ def set_alias_enabled(email: str, alias: str, enabled: bool) -> dict:
 # --- recipients: standalone documents, so large lists page instead of loading whole ---------------
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @tenant_api
 def list_recipients(email: str, search: str | None = None, start: int = 0, limit: int = 200) -> dict:
     doc = owned("Mailing List", email)
@@ -120,7 +120,7 @@ def list_recipients(email: str, search: str | None = None, start: int = 0, limit
     }
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @tenant_api
 def list_all_recipients(start: int = 0, limit: int = 1000) -> dict:
     """Every recipient of every list the tenant owns, ordered by list then address.
@@ -146,7 +146,7 @@ def list_all_recipients(start: int = 0, limit: int = 1000) -> dict:
     }
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @tenant_api
 def add_recipients(email: str, recipients: list[str] | str | None = None) -> dict:
     """Adds up to 5000 addresses per call; ones already on the list are skipped."""
@@ -158,7 +158,7 @@ def add_recipients(email: str, recipients: list[str] | str | None = None) -> dic
     }
 
 
-@frappe.whitelist(methods=["DELETE"])
+@frappe.whitelist(methods=["DELETE"], allow_website_user=True)
 @tenant_api
 def remove_recipients(email: str, recipients: list[str] | str | None = None) -> dict:
     doc = owned("Mailing List", email)
@@ -168,7 +168,7 @@ def remove_recipients(email: str, recipients: list[str] | str | None = None) -> 
     }
 
 
-@frappe.whitelist(methods=["PUT"])
+@frappe.whitelist(methods=["PUT"], allow_website_user=True)
 @tenant_api
 def set_recipients(email: str, recipients: list[str] | str | None = None) -> dict:
     """Full replace, for small lists; large lists should add and remove incrementally."""
@@ -178,7 +178,7 @@ def set_recipients(email: str, recipients: list[str] | str | None = None) -> dic
     return doc.to_api()
 
 
-@frappe.whitelist(methods=["DELETE"])
+@frappe.whitelist(methods=["DELETE"], allow_website_user=True)
 @tenant_api
 def delete_mailing_list(email: str) -> None:
     owned("Mailing List", email).delete(ignore_permissions=True)

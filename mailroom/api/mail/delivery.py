@@ -13,7 +13,7 @@ from mailroom.utils import get_config
 LIMIT_WINDOW = 3600  # seconds: the delivery test limits count per clock hour
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @tenant_api
 def check_delivery(address: str) -> dict:
     """Whether the tenant's cluster can deliver to ``address``, or reach the mail servers of a

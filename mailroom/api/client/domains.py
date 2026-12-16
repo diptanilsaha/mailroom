@@ -6,7 +6,7 @@ from mailroom.api.tenant import normalize_name
 from mailroom.mail_service.tenancy import hosted_domain
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @client_api
 def check_hosted_domain(label: str, tenant: str | None = None) -> dict:
     """The domain a label gives in the tenant mail zone, and whether it can be used. With
@@ -17,7 +17,7 @@ def check_hosted_domain(label: str, tenant: str | None = None) -> dict:
     return {"domain": name, "is_available": is_own or hosted_domain.is_available(name)}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @client_api
 def create_hosted_domain(tenant: str, label: str) -> dict:
     """Adds the domain and queues its DNS records. The same call again returns the same domain.
@@ -29,7 +29,7 @@ def create_hosted_domain(tenant: str, label: str) -> dict:
     return {"domain": domain.name, "is_live": domain.is_live()}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @client_api
 def verify_hosted_domain(tenant: str, domain: str) -> dict:
     """One step towards the domain being live. Call it every few minutes until ``is_live``."""

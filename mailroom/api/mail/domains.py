@@ -9,19 +9,19 @@ from mailroom.mail_service.tenancy.hosted_domain import assert_not_hosted
 from mailroom.mail_service.tenancy.ownership import ownership_record
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @tenant_api
 def list_domains() -> list[dict]:
     return domain_payloads(owned_names("Mail Domain"))
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @tenant_api
 def get_domain(domain: str) -> dict:
     return owned("Mail Domain", domain).to_api()
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @tenant_api
 def check_domain(domain: str) -> dict:
     """Whether the domain can be added, and the record the tenant must publish to prove it owns it.
@@ -41,7 +41,7 @@ def check_domain(domain: str) -> dict:
     return {"domain": domain, "ownership_record": ownership_record(tenant, domain)}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @tenant_api
 def create_domain(
     domain: str,
@@ -70,7 +70,7 @@ def create_domain(
     return doc.to_api()
 
 
-@frappe.whitelist(methods=["PATCH"])
+@frappe.whitelist(methods=["PATCH"], allow_website_user=True)
 @tenant_api
 def update_domain(
     domain: str,
@@ -99,7 +99,7 @@ def update_domain(
     return doc.to_api()
 
 
-@frappe.whitelist(methods=["DELETE"])
+@frappe.whitelist(methods=["DELETE"], allow_website_user=True)
 @tenant_api
 def delete_domain(domain: str) -> None:
     doc = owned("Mail Domain", domain)
@@ -108,13 +108,13 @@ def delete_domain(domain: str) -> None:
     frappe.local.response["http_status_code"] = 204
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @tenant_api
 def get_dns_records(domain: str) -> dict:
     return _records(owned("Mail Domain", domain))
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @tenant_api
 def refresh_dns_records(domain: str) -> dict:
     """Re-reads the records Stalwart expects (new DKIM selectors after a rotation, for instance)."""
@@ -128,7 +128,7 @@ def _records(doc) -> dict:
     return {"domain": doc.domain_name, "is_verified": bool(doc.is_verified), **doc.records_payload()}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @tenant_api
 def verify_dns_records(domain: str) -> dict:
     return owned("Mail Domain", domain).verify_dns_records()

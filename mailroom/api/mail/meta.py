@@ -7,7 +7,7 @@ from mailroom.mail_service.stalwart.directory import DISK_QUOTA
 SCHEMA_CACHE_TTL = 3600
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @tenant_api
 def get_account_options() -> dict:
     """Locales and time zones the cluster accepts for accounts (from Stalwart's schema)."""

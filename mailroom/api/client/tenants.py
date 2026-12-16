@@ -30,7 +30,7 @@ class NoClusterError(frappe.ValidationError):
     http_status_code = 503
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @client_api
 def create_tenant(
     reference: str,
@@ -70,7 +70,7 @@ def create_tenant(
     return {**to_api(tenant), "secret": tenant.new_secret}
 
 
-@frappe.whitelist(methods=["GET"])
+@frappe.whitelist(methods=["GET"], allow_website_user=True)
 @client_api
 def get_tenant(tenant: str | None = None, reference: str | None = None) -> dict:
     """One of the client's tenants, by its id or by the client's own ``reference``. A client that
@@ -87,7 +87,7 @@ def get_tenant(tenant: str | None = None, reference: str | None = None) -> dict:
     return to_api(owned_tenant(tenant))
 
 
-@frappe.whitelist(methods=["PATCH"])
+@frappe.whitelist(methods=["PATCH"], allow_website_user=True)
 @client_api
 def update_tenant(
     tenant: str,
@@ -106,7 +106,7 @@ def update_tenant(
     return to_api(doc)
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @client_api
 def rotate_secret(tenant: str) -> dict:
     """Issues a new secret, shown only here. The old one stops at once."""
@@ -115,7 +115,7 @@ def rotate_secret(tenant: str) -> dict:
     return {"tenant": doc.name, "secret": doc.issue_secret()}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @client_api
 def suspend_tenant(tenant: str) -> dict:
     """Stops the tenant API for the tenant and turns its domains off at the cluster. A failure
@@ -126,7 +126,7 @@ def suspend_tenant(tenant: str) -> dict:
     return {"tenant": doc.name, "status": doc.status}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @client_api
 def resume_tenant(tenant: str) -> dict:
     doc = owned_tenant(tenant, for_update=True)
@@ -134,7 +134,7 @@ def resume_tenant(tenant: str) -> dict:
     return {"tenant": doc.name, "status": doc.status}
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @client_api
 def archive_tenant(tenant: str, delete_data: bool = False) -> dict:
     """Locks the tenant out for good. ``delete_data`` also deletes its domains, mailboxes, groups

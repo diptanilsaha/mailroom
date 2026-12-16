@@ -14,7 +14,7 @@ from mailroom.mail_service import mail_usage
 from mailroom.mail_service.doctype.mail_suppression.mail_suppression import record_hard_bounces
 
 
-@frappe.whitelist(methods=["POST"])
+@frappe.whitelist(methods=["POST"], allow_website_user=True)
 @hook_api
 def record(events: list) -> dict:
     """``{"events": [{id, createdAt, type, data}]}``. A failure answers 500, and Stalwart sends the
