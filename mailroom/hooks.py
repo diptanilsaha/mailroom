@@ -9,6 +9,10 @@ app_license = "agpl-3.0"
 # bodies instead of form-encoded, per-key JSON-stringified values.
 use_json_request_body = True
 
+# Website Users reach only methods with allow_website_user=True: here the tenant, client and
+# telemetry APIs, whose decorators decide who may call each one.
+enforce_website_user_check = True
+
 # ============================================================================
 # Lifecycle
 # ============================================================================
